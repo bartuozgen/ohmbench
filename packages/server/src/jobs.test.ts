@@ -1,0 +1,45 @@
+import {it,expect} from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {Files} from './files.ts';
+import {Simulation} from './jobs.ts';
+import type {WsEvent} from './protocol.ts';
+const available=!spawnSync('ngspice',['--version']).error;
+const circuit='MOS test\nVdd d 0 1.8\nVgg g 0 1\nxlonghierarchicalinstancename d g 0 cell\n.subckt cell d g s\nm1 d g s s n l=1u w=10u\n.ends\n.model n nmos level=1 vto=.4\n';
+it.skipIf(!available)('runs ngspice, retains two control raws, measures and hierarchical device OP',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-sim-'));
+  try {
+    const events:WsEvent[]=[];const r=new Simulation(new Files(dir),e=>events.push(e));
+    await r.start(circuit+'.control\ntran 1n 2n\nmeas tran peak MAX v(d)\nwrite first.raw all\nwrite second.raw v(g)\nquit\n.endc\n.end\n','ngspice',[]);
+    expect(events.at(-1)).toMatchObject({exitCode:0,measures:{peak:1.8}});
+    expect(r.raws.sort()).toEqual(['first.raw','second.raw']);
+    expect(r.raw('second.raw').length).toBeGreaterThan(64);
+    expect(r.op.devices['m.xlonghierarchicalinstancename.m1']).toMatchObject({vgs:1,vds:1.8,vth:.4});
+    expect(r.op.devices['m.xlonghierarchicalinstancename.m1']?.gm).toBeGreaterThan(0);
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+it.skipIf(!available)('collects a batch raw and detects control errors despite quit returning zero',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-sim-'));
+  try {
+    const events:WsEvent[]=[];const r=new Simulation(new Files(dir),e=>events.push(e));
+    await r.start(circuit+'.op\n.end\n','ngspice',[]);expect(r.raws).toContain('result.raw');
+    const bad=new Simulation(new Files(dir),e=>events.push(e));
+    await bad.start(circuit+'.control\nprint v(missing)\nquit\n.endc\n.end\n','ngspice',[]);
+    expect(events.at(-1)).toMatchObject({type:'sim.done',exitCode:1});
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+it('cancels a simulator process group and reports cancellation',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-stop-'));
+  try {
+    const events:WsEvent[]=[];
+    const r=new Simulation(new Files(dir),e=>{
+      events.push(e);
+      if(e.type==='sim.log' && e.line==='ready') r.job.stop();
+    });
+    const waitForSignal="const {spawn}=require('node:child_process');const child=spawn(process.execPath,['-e','setInterval(()=>{},60000)'],{stdio:'inherit'});child.on('spawn',()=>console.log('ready'));";
+    await r.start('Cancellable job\n.end\n','ngspice',[],process.execPath,['-e',waitForSignal]);
+    expect(events.at(-1)).toMatchObject({type:'sim.done',error:'Cancelled',exitCode:1});
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});

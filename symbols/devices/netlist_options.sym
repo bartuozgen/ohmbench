@@ -1,0 +1,10 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="netlist_options"
+template="name=OPTIONS spiceprefix=true lvs_netlist=false bus_replacement_char=[] hiersep=."}
+V {}
+S {}
+E {}
+L 4 0 12 0 -13 {}
+L 4 0 -13 96 -13 {}
+T {@name} 6 -10 0 0 0.22 0.22 {}

@@ -1,0 +1,23 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="inductor"
+template="name=L1 value=1n m=1 footprint=1206 device=inductor"
+format="@name @pinlist @value m=@m"
+spectre_format="@name ( @pinlist ) inductor l=@value $mfactor=@m"
+tedax_format="footprint @name @footprint
+value @name @value
+device @name @device
+@comptag"}
+V {}
+S {}
+E {}
+L 4 0 -30 0 -14 {}
+L 4 0 14 0 30 {}
+A 4 0 -10.5 3.5 90 -180 {}
+A 4 0 -3.5 3.5 90 -180 {}
+A 4 0 3.5 3.5 90 -180 {}
+A 4 0 10.5 3.5 90 -180 {}
+T {@name} 16 -13 0 0 0.22 0.22 {}
+T {@value} 16 2 0 0 0.22 0.22 {}
+B 5 -2 -32 2 -28 {name=p dir=inout pinnumber=1}
+B 5 -2 28 2 32 {name=m dir=inout pinnumber=2}

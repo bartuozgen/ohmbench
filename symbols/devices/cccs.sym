@@ -1,0 +1,22 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="cccs"
+template="name=F1 value=1 vnam=v1"
+format="@name @pinlist @vnam @value"
+spectre_format="@name ( @pinlist ) cccs ctlinst=@vnam gain=@value"}
+V {}
+S {}
+E {}
+L 4 0 -30 0 -14 {}
+L 4 0 14 0 30 {}
+L 4 0 -14 13 0 {}
+L 4 13 0 0 14 {}
+L 4 0 14 -13 0 {}
+L 4 -13 0 0 -14 {}
+L 4 0 -9 0 8 {}
+L 4 0 8 -4 3 {}
+L 4 0 8 4 3 {}
+T {@name} 16 -13 0 0 0.22 0.22 {}
+T {@value} 16 2 0 0 0.22 0.22 {}
+B 5 -2 -32 2 -28 {name=p dir=in}
+B 5 -2 28 2 32 {name=m dir=in}

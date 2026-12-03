@@ -1,20 +1,20 @@
 import type { EditOp, Diagnostic, NetlistFormat } from '@ohmbench/core';
 /** HTTP API, JSON, all under /api, every request carries the session token (header x-ohmbench-token). WebSocket at /ws?token=... */
 export interface ApiRoutes {
-  'GET /api/workspace': { res: { root: string; files: { path: string; kind: 'sch' | 'sym' | 'other'; mtime: number }[]; libraryPaths: string[]; pdk: string | null } };
+  'GET /api/workspace': { res: { root: string; files: { path: string; kind: 'sch' | 'sym' | 'other'; mtime: number }[]; libraryPaths: string[]; pdk: string | null; initialFile?: string } };
   'GET /api/file?path=': { res: { path: string; text: string; mtime: number } };
   /** 409 when the file changed on disk since baseMtime */
   'PUT /api/file': { req: { path: string; text: string; baseMtime: number | null }; res: { mtime: number } };
   'GET /api/symbol?ref=&from=': { res: { path: string; text: string } };
   'GET /api/symbols': { res: { library: string; refs: string[] }[] };
   'POST /api/netlist': { req: { path: string; text?: string; format: NetlistFormat; lvs?: boolean }; res: { text: string; file: string; diagnostics: Diagnostic[] } };
-  'POST /api/simulate': { req: { path: string; text?: string; simulator?: 'ngspice' | 'xyce' }; res: { runId: string } };
+  'POST /api/simulate': { req: { path: string; text?: string; simulator?: 'ngspice' | 'xyce'; confirmHash?: string }; res: { runId: string } };
   'POST /api/simulate/:runId/stop': { res: { ok: true } };
   /** raw file bytes; parsed in the browser by core parseRaw */
   'GET /api/simulate/:runId/raw': { res: ArrayBuffer };
   'GET /api/simulate/:runId/op': { res: { devices: Record<string, Record<string, number>>; nodes: Record<string, number> } };
   'GET /api/tools': { res: { id: string; label: string; available: boolean; path: string | null; actions: string[] }[] };
-  'POST /api/tools/:id/:action': { req: { path?: string; runId?: string }; res: { jobId: string } };
+  'POST /api/tools/:id/:action': { req: { path?: string; runId?: string; extracted?: string; setup?: string; confirmHash?: string }; res: { jobId: string } };
   'GET /api/assistant/account': { res: { available: boolean; signedIn: boolean; email: string | null; plan: string | null; usedPercent: number | null; resetsAt: number | null; error: string | null } };
   'POST /api/assistant/login': { req: { method: 'browser' | 'device' }; res: { authUrl?: string; verificationUrl?: string; userCode?: string } };
   'POST /api/assistant/message': { req: { path: string; text: string; schematic: string; selection: string[]; runId?: string }; res: { turnId: string } };

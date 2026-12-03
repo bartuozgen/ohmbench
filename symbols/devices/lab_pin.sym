@@ -1,0 +1,12 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="label"
+template="name=p1 sig_type=std_logic lab=xxx"
+format="*.alias @lab"}
+V {}
+S {}
+E {}
+L 4 0 0 -5 -5 {}
+L 4 -5 -5 -9 -5 {}
+T {@lab} -17 -15 0 0 0.22 0.22 {}
+B 5 -2 -2 2 2 {name=p dir=in}

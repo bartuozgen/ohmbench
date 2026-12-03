@@ -1,0 +1,28 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="npn"
+template="name=Q1 model=MMBT2222 area=1 m=1 device=MMBT2222 footprint=SOT23"
+format="@name @pinlist @model area=@area m=@m"
+spectre_format="@name ( @pinlist ) @model area=@area $mfactor=@m"
+tedax_format="footprint @name @footprint
+value @name @value
+device @name @device
+spicedev @name @spicedev
+spiceval @name @spiceval
+comptag @name @comptag"}
+V {}
+S {}
+E {}
+L 4 -20 0 -3 0 {}
+L 4 -3 -13 -3 13 {}
+L 4 20 -30 20 -18 {}
+L 4 20 -18 -3 -8 {}
+L 4 20 30 20 18 {}
+L 4 20 18 -3 8 {}
+L 4 12 17 17 17 {}
+L 4 17 17 15 12 {}
+T {@name} 29 -15 0 0 0.22 0.22 {}
+T {@model} 29 1 0 0 0.22 0.22 {}
+B 5 18 -32 22 -28 {name=C dir=inout pinnumber=3}
+B 5 -22 -2 -18 2 {name=B dir=in pinnumber=1}
+B 5 18 28 22 32 {name=E dir=inout pinnumber=2}

@@ -1,0 +1,16 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="iopin"
+template="name=p1 lab=xxx"
+format="*.iopin @lab"
+spectre_format="//.iopin @lab"}
+V {}
+S {}
+E {}
+L 4 0 0 -5 -5 {}
+L 4 -5 -5 -15 -5 {}
+L 4 -15 -5 -15 5 {}
+L 4 -15 5 -5 5 {}
+L 4 -5 5 0 0 {}
+T {@lab} -17 -15 0 0 0.22 0.22 {}
+B 5 -2 -2 2 2 {name=p dir=inout}

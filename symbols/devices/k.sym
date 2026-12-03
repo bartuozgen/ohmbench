@@ -1,0 +1,13 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="coupler"
+template="name=K1 L1=L1 L2=L2 K=0.9"
+format="@name @L1 @L2 @K"
+spectre_format="@name ( ) mutual ind1=@L1 ind2=@L2 k=@K"}
+V {}
+S {}
+E {}
+L 4 0 12 0 -13 {}
+L 4 0 -13 96 -13 {}
+T {@name} 6 -10 0 0 0.22 0.22 {}
+T {@L1 / @L2} 6 8 0 0 0.22 0.22 {}

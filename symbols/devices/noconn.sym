@@ -1,0 +1,14 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="noconn"
+template="name=l1"
+format="* noconn @#0:net_name"
+verilog_format="// NC @#0:net_name"
+vhdl_format="-- NC @#0:net_name"
+tedax_format="# NC @#0:net_name"}
+V {}
+S {}
+E {}
+L 4 -4 -4 4 4 {}
+L 4 -4 4 4 -4 {}
+B 5 -2 -2 2 2 {name=p dir=inout}

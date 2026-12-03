@@ -1,0 +1,15 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="resistor"
+template="name=R1 m=1"
+format="@name @pinlist 0.01 m=@m"
+spectre_format="@name ( @pinlist ) resistor r=0.01 $mfactor=@m"}
+V {}
+S {}
+E {}
+L 4 0 -30 0 -14 {}
+L 4 0 14 0 30 {}
+B 4 -4 -14 4 14 {}
+T {@name} 14 -6 0 0 0.22 0.22 {}
+B 5 -2 -32 2 -28 {name=p dir=out}
+B 5 -2 28 2 32 {name=m dir=in}

@@ -1,0 +1,27 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="resistor"
+template="name=R1 value=1k m=1 footprint=1206 device=resistor"
+format="@name @pinlist @value m=@m"
+spectre_format="@name ( @pinlist ) resistor r=@value $mfactor=@m"
+tedax_format="footprint @name @footprint
+value @name @value
+device @name @device
+spicedev @name @spicedev
+spiceval @name @spiceval
+comptag @name @comptag"
+verilog_format="tran @name (@@P, @@M);"}
+V {}
+S {}
+E {}
+L 4 0 -30 0 -14 {}
+L 4 0 14 0 30 {}
+L 4 0 -14 -6 -10 {}
+L 4 -6 -10 6 -4 {}
+L 4 6 -4 -6 2 {}
+L 4 -6 2 6 8 {}
+L 4 6 8 0 14 {}
+T {@name} 16 -13 0 0 0.22 0.22 {}
+T {@value} 16 2 0 0 0.22 0.22 {}
+B 5 -2 -32 2 -28 {name=P dir=inout pinnumber=1}
+B 5 -2 28 2 32 {name=M dir=inout pinnumber=2}

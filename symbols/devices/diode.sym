@@ -1,0 +1,27 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="diode"
+template="name=D1 model=D1N914 area=1"
+format="@name @pinlist @model area=@area"
+spectre_format="@name ( @pinlist ) @model area=@area"
+tedax_format="footprint @name @footprint
+value @name @value
+device @name @device
+spicedev @name @spicedev
+spiceval @name @spiceval
+comptag @name @comptag"}
+V {}
+S {}
+E {}
+L 4 0 -30 0 -14 {}
+L 4 0 14 0 30 {}
+L 4 0 -14 0 -8 {}
+L 4 0 -8 -9 -8 {}
+L 4 -9 -8 0 8 {}
+L 4 0 8 9 -8 {}
+L 4 9 -8 0 -8 {}
+L 4 -9 8 9 8 {}
+L 4 0 8 0 14 {}
+T {@name} 16 -7 0 0 0.22 0.22 {}
+B 5 -2 -32 2 -28 {name=p dir=inout pinnumber=1}
+B 5 -2 28 2 32 {name=m dir=inout pinnumber=2}

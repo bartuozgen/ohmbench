@@ -1,0 +1,23 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="pmos"
+template="name=X1 model=irf5305 m=1"
+format="@name @pinlist @model m=@m"
+spectre_format="@name ( @pinlist ) @model $mfactor=@m"
+verilog_format="pmos #@del @name (@@d, @@s, @@g);"}
+V {}
+S {}
+E {}
+L 4 -20 0 -3 0 {}
+L 4 -3 -13 -3 13 {}
+L 4 20 -30 20 -18 {}
+L 4 20 -18 3 -18 {}
+L 4 20 30 20 18 {}
+L 4 20 18 3 18 {}
+L 4 3 -21 3 21 {}
+A 4 -7 0 3 0 360 {}
+T {@name} 29 -15 0 0 0.22 0.22 {}
+T {@model} 29 1 0 0 0.22 0.22 {}
+B 5 18 28 22 32 {name=d dir=inout}
+B 5 -22 -2 -18 2 {name=g dir=in}
+B 5 18 -32 22 -28 {name=s dir=inout}

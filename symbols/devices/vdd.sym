@@ -1,0 +1,14 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="label"
+template="name=l1 lab=VDD"
+format="*.alias @lab"
+global="true"}
+V {}
+S {}
+E {}
+L 4 0 0 0 -12 {}
+L 4 0 -12 -4 -7 {}
+L 4 0 -12 4 -7 {}
+T {@lab} 8 -15 0 0 0.22 0.22 {}
+B 5 -2 -2 2 2 {name=p dir=inout}

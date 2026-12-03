@@ -1,0 +1,16 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="ammeter"
+template="name=Vmeas savecurrent=true spice_ignore=0"
+format="@name @pinlist 0@savecurrent"
+spectre_format="@name ( @pinlist ) vsource dc=0"}
+V {}
+S {}
+E {}
+L 4 0 -30 0 -14 {}
+L 4 0 14 0 30 {}
+A 4 0 0 14 0 360 {}
+T {A} -4 -7 0 0 0.28 0.28 {}
+T {@name} 16 -13 0 0 0.22 0.22 {}
+B 5 -2 -32 2 -28 {name=plus dir=inout}
+B 5 -2 28 2 32 {name=minus dir=inout}

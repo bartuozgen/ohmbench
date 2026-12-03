@@ -1,0 +1,73 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { Files } from './files.ts';
+
+const literal = (s: string) => '[encoding convertfrom utf-8 [binary format H* {' + Buffer.from(s).toString('hex') + '}]]';
+interface RcFile {path:string;text:string}
+export class Tcl {
+  private readonly rc: RcFile[] = [];
+  private readonly vars: Record<string, string> = {};
+  readonly paths: string[];
+  constructor(private root: string, bundled: string, pdk?: string, private shell = 'tclsh', env = process.env) {
+    const vars=this.vars;
+    for (const [k,v] of Object.entries(env)) {
+      if (v && /^(HOME|PDK|PDK_ROOT|PDKPATH|XSCHEM_\w+|MODELS_\w+|\w+_MODELS)$/.test(k)) vars[k] = v;
+    }
+    if (pdk) vars.PDK = pdk;
+    if (vars.PDK && !/^[\w-]+$/.test(vars.PDK)) throw Error('Invalid PDK name');
+    const tech = vars.PDK_ROOT && vars.PDK && path.join(vars.PDK_ROOT, vars.PDK, 'libs.tech/xschem');
+    const roots = [tech,env.HOME && path.join(env.HOME,'.xschem'),root];
+    for (const dir of roots) {
+      if(dir && fs.existsSync(path.join(dir,'xschemrc'))) this.rc.push(new Files(dir).read('xschemrc'));
+    }
+    const configured = this.evaluate('set XSCHEM_LIBRARY_PATH',true);
+    const dirs = [configured,vars.XSCHEM_LIBRARY_PATH].flatMap(s => (s || '').split(path.delimiter)).filter(Boolean);
+    this.paths = [...new Set([...dirs,bundled].map(d => path.resolve(root,d)).filter(d => fs.statSync(d,{throwIfNoEntry:false})?.isDirectory()).map(d => fs.realpathSync(d)))];
+  }
+  run(script:string) { return this.evaluate(script,false); }
+  private evaluate(script:string, collect:boolean):string {
+    const code = [
+      'set i [interp create -safe]',
+      'proc safeFile {cmd args} {if {$cmd ni {join dirname exists normalize}} {error "file operation denied"}; file $cmd {*}$args}',
+      'interp alias $i file {} safeFile',
+      'interp alias $i puts {} apply {{args} {return}}',
+      'interp limit $i command -value 50000',
+      'interp eval $i {set XSCHEM_LIBRARY_PATH {}; set XSCHEM_SHAREDIR {}; set XSCHEM_START_WINDOW 0; set rcfile {}}',
+      'interp eval $i {rename info original_info; proc info {sub args} {if {$sub eq "script" && ![llength $args]} {return $::rcfile}; uplevel 1 [list original_info $sub {*}$args]}}',
+      ...Object.entries(this.vars).flatMap(([k,v]) => ['interp eval $i [list set env('+k+') '+literal(v)+']', 'interp eval $i [list set '+k+' '+literal(v)+']']),
+      'set paths {}',
+      // Keep reading subsequent settings after an unsupported GUI command or source.
+      'proc config {i filename content} {interp eval $i [list set rcfile $filename]; set cmd {}; foreach line [split $content "\\n"] {append cmd $line "\\n"; if {[info complete $cmd]} {catch {interp eval $i $cmd}; set cmd {}}}}',
+      ...this.rc.flatMap(rc=>['config $i '+literal(rc.path)+' '+literal(rc.text),'lappend paths [interp eval $i {set XSCHEM_LIBRARY_PATH}]']),
+      collect?'puts -nonewline [join [lreverse $paths] :]':
+        'if {[catch {interp eval $i '+literal(script)+'} result]} {puts stderr $result; exit 1}; puts -nonewline $result'
+    ].join('\n');
+    const result = spawnSync(this.shell, [], { cwd:this.root,input:code,encoding:'utf8',timeout:1500,maxBuffer:1024*1024,env:{PATH:process.env.PATH,HOME:os.tmpdir()} });
+    if ((result.error as NodeJS.ErrnoException)?.code==='ENOENT') return this.fallback(script,collect);
+    if (result.error || result.status!==0) throw Error('Tcl evaluation failed: '+(result.error?.message ?? result.stderr.trim()));
+    return result.stdout;
+  }
+  private fallback(script:string,collect:boolean) {
+    const vars:Record<string,string>=Object.assign(Object.create(null),{XSCHEM_LIBRARY_PATH:''},this.vars);
+    const expand=(s:string)=>s.replace(/\$env\((\w+)\)|\$\{(\w+)\}|\$(\w+)/g,(_,env,braced,key)=>vars[env ?? braced ?? key] ?? '');
+    const paths:string[]=[];
+    for(const rc of this.rc) {
+      for(const line of rc.text.split('\n')) {
+        const m=/^\s*(set|append)\s+(\w+)\s+(?:"([^"\[\]]*)"|\{([^{}]*)\}|([^\s;\[\]]+))\s*$/.exec(line);
+        if(m) vars[m[2]!] = (m[1]==='append' ? vars[m[2]!] ?? '' : '') + expand(m[3] ?? m[4] ?? m[5]!);
+      }
+      paths.unshift(vars.XSCHEM_LIBRARY_PATH!);
+    }
+    if(collect) return paths.join(path.delimiter);
+    const key=/^set (\w+)$/.exec(script)?.[1];
+    if(key && Object.hasOwn(vars,key)) return vars[key]!;
+    const subst=/^subst (?:"((?:\\.|[^"\\])*)"|\{([^{}]*)\})$/s.exec(script);
+    if(subst) {
+      const value=subst[2] ?? subst[1]!.replace(/\\(["\\$\[\]])/g,'$1');
+      if(!/[\[\]]/.test(value)) return expand(value);
+    }
+    throw Error('tclsh required for this expression');
+  }
+}

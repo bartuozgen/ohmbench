@@ -1,0 +1,13 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type="netlist_commands"
+template="name=s1 only_toplevel=false value=\\"\\""
+format="@value"
+spectre_format="@value"}
+V {}
+S {}
+E {}
+L 4 0 12 0 -13 {}
+L 4 0 -13 96 -13 {}
+T {@name} 6 -10 0 0 0.22 0.22 {}
+T {@value} 6 8 0 0 0.22 0.22 {}
