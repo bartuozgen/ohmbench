@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+*.log
+.DS_Store
+.ohmbench/
+/fixtures
+test-results/
+playwright-report/
+*.raw

@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","strict":true,"noUncheckedIndexedAccess":true,"composite":true,"emitDeclarationOnly":true,"declaration":true,"allowImportingTsExtensions":true,"skipLibCheck":true,"esModuleInterop":true,"resolveJsonModule":true}}

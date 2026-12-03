@@ -1,0 +1,1 @@
+{"name":"@ohmbench/web","version":"0.1.0","private":true,"type":"module","exports":{".":"./src/index.ts"},"dependencies":{"@ohmbench/core":"*","react":"^19.3.1","react-dom":"^19.3.1"}}
