@@ -21,16 +21,26 @@ When the optional `fixtures/parity` corpus is present, the server's golden test 
 
 All four examples ran locally with ngspice 47. The RC corner is 15.916 kHz. The common-source example sweeps 10 Hz through 1 GHz at 20 points per decade with a 2 pF output load. Its RAW file contains 161 complex samples. M1 carries 95.56 µA at the bias point with 637.1 µS transconductance. The displayed region is an estimate from the measured voltages.
 
-## Installed PDK smoke runs
+## Installed PDKs on Linux
 
-| Kit | Lead's earlier Linux measurement | Post-integration installed-kit run |
-|---|---:|---|
-| gf180mcuD | 8/8 | Unverified |
-| ihp-sg13g2 | 7/8 | Unverified |
-| sky130A | 3/8 | Unverified |
-| ihp-sg13cmos5l | 0/8 | Unverified |
+Measured in the iic-osic-tools container (Node 18.19, ngspice 47) with the kits installed there.
 
-The integration host had schematic fixtures and no installed PDK model tree. The earlier measurements used a 40-second window. The `lvnand` reference runs four DC sweeps and contains no write command. The server inserts a RAW write after the final sweep. `sky130_mismatch` requests 1,000 operating points and appends RAW data within its loop. `tran_inv` explicitly writes a transient RAW and requires the installed inverter subcircuit and model library. The decks explain what output to expect. The original Linux failure logs are unavailable, so the cause of each timeout remains unverified.
+| Kit | Netlist equals xschem 3.4.8RC | Benches that simulate |
+|---|---:|---:|
+| gf180mcuD | 59/59 | 40/40 |
+| ihp-sg13g2 | 107/107 | 35/40 |
+| ihp-sg13cmos5l | 12/12 | 31/34 |
+| sky130A | 94/96 | 27/40 |
+| **All** | **272/274** | **133/154** |
+
+The netlist column covers every schematic in each kit's xschem directory. It compares text after removing comments, whitespace differences and continuation boundaries. The two differences, `test_generators` and `top`, are nets attached to generated symbols: xschem wrote `net2 net1` where ohmbench writes `VDD VSS`.
+
+The simulation column runs up to 40 of the smallest benches per kit with a 60-second limit. It counts runs that finish with RAW data. It does not compare waveforms with an xschem run. The 21 benches that do not finish:
+
+- Ten ask for a file that is not there, mostly a `.save` file.
+- Four ask for a model section that the installed kit does not define.
+- Three exceed 60 seconds: `sky130_mismatch`, `montecarlo_mismatch_sim` and `tb_charge_pump`.
+- Four fail for other reasons: `cap_test_sparam`, `tb_diff_amp`, `lvnand` and `test_vpp_cap`.
 
 With installed model trees, run `python3 scripts/pdk-smoke.py` after building. It selects up to eight small schematics containing analyses under each kit's xschem directory, ordered by file size and path, and copies each into a separate temporary workspace. Each row records the input, elapsed time and result. A failed server startup is recorded for that bench, and the run continues. A pass requires a completed run and nonempty RAW data. Selection can differ across PDK releases. Use `--timeout` to bound server startup and distinguish long simulations from simulator errors.
 

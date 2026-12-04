@@ -1,10 +1,10 @@
 # ohmbench
 
-ohmbench is a local schematic editor for xschem schematic and symbol files. It draws circuits, generates netlists, runs ngspice and displays RAW waveforms and operating points. The four examples use built-in ngspice models. A PDK is optional.
+ohmbench is a local schematic editor for xschem schematic and symbol files. It draws circuits, generates netlists, runs ngspice and displays RAW waveforms and operating points. The four examples use built-in ngspice models. A PDK is optional. This is an early prototype: keep copies of important designs.
 
 ## Run a Linux release
 
-Extract the release in a writable directory. The launcher needs Node 18.19 or later on PATH. Install ngspice for simulation and Tcl 8.6 for PDK setup, expressions and supported symbol generators. On Debian-based systems the simulation packages are `ngspice` and `tcl`.
+Download `ohmbench.tar.gz` from the [releases page](https://github.com/bartuozgen/ohmbench/releases) and extract it in a writable directory. The launcher needs Node 18.19 or later on PATH. Install ngspice for simulation and Tcl 8.6 for PDK setup, expressions and supported symbol generators. On Debian-based systems the simulation packages are `ngspice` and `tcl`.
 
 ```sh
 tar -xzf ohmbench.tar.gz
