@@ -1,4 +1,4 @@
-import type { SchDocument, SchRecord, WireRecord } from './coreAdapter';
+import { connect, type SchDocument, type SchRecord, type WireRecord } from './coreAdapter';
 import { route, snap, type Point } from './geometry';
 import { instances, pins, shift, transformSelection, uid, type Library } from './model';
 import type { Mode } from './tools';
@@ -78,10 +78,8 @@ export function relocate(doc:SchDocument,ids:string[],mode:Mode,delta:Point,lib:
   }
   const contacts=[...fixedPoints,...moving.flatMap(r=>attachmentPoints(r,lib))];
   const usedEnds=new Set<string>(),rewritten=new Map<string,WireRecord[]>();
-  const legs=(points:Point[],props:string,id?:string):WireRecord[]=>points.slice(1).map((p,i)=>{
-    const a=points[i]!;
-    return {kind:'wire',id:i===0&&id?id:allocate(),x1:a.x,y1:a.y,x2:p.x,y2:p.y,props,dirty:true};
-  });
+  const nets=connect(doc,r=>lib.get(r)??null);
+  const links:Link[]=[];
   const freeEnd=(pt:Point)=>{
     const targets=movements.get(key(pt));
     if(!targets?.length||!targets.every(p=>equal(p,targets[0]!))||equal(pt,targets[0]!))return;
@@ -91,33 +89,84 @@ export function relocate(doc:SchDocument,ids:string[],mode:Mode,delta:Point,lib:
   for(const w of fixedWires){
     const [a,b]=ends(w),c=freeEnd(a),d=freeEnd(b);
     if(!c&&!d||equal(c??a,d??b))continue;
-    // Leave tapped wires in place and extend the shared connection to its new terminal.
-    if(contacts.some(p=>onWire(p,w)&&!equal(p,a)&&!equal(p,b)))continue;
-    const points=c&&!d?route(b,c,horizontal(w)).reverse():route(c??a,d??b,horizontal(w));
-    rewritten.set(w.id,legs(points,w.props,w.id));
+    const net=nets.netOfWire(w.id),link=(from:Point,to:Point)=>links.push({a:from,b:to,props:w.props,verticalFirst:horizontal(w),net});
+    // A tapped wire keeps the part between its taps and only the loose ends follow.
+    const taps=contacts.filter(p=>onWire(p,w)&&!equal(p,a)&&!equal(p,b)).sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y));
+    const first=c?taps[0]:a,last=d?taps.at(-1):b;
+    if(!first||!last){link(c??a,d??b);rewritten.set(w.id,[]);}
+    else{
+      rewritten.set(w.id,equal(first,last)?[]:[{...w,x1:first.x,y1:first.y,x2:last.x,y2:last.y,dirty:true}]);
+      if(c)link(first,c);
+      if(d)link(last,d);
+    }
     if(c)usedEnds.add(key(a));if(d)usedEnds.add(key(b));
   }
-  const bridges:WireRecord[]=[];
-  const bridge=(a:Point,b:Point,props:string,verticalFirst=false)=>bridges.push(...legs(route(a,b,verticalFirst),props));
   for(const old of moving){
     const next=replacements.get(old.id)!;
     const before=attachmentPoints(old,lib),after=attachmentPoints(next,lib);
+    const net=(i:number)=>old.kind==='wire'?nets.netOfWire(old.id):old.kind==='instance'?nets.netOfPin(old.id,pins(old,lib)[i]!.name):undefined;
     before.forEach((pt,i)=>{
       if(usedEnds.has(key(pt)))return;
       const attached=fixedWires.find(w=>onWire(pt,w));
-      if(attached||fixedPoints.some(p=>equal(p,pt)))bridge(pt,after[i]!,attached?.props??'',attached?horizontal(attached):false);
+      if(attached||fixedPoints.some(p=>equal(p,pt)))links.push({a:pt,b:after[i]!,props:attached?.props??'',verticalFirst:attached?horizontal(attached):false,net:net(i)});
     });
     if(old.kind==='wire'&&next.kind==='wire'){
       const [a,b]=ends(old),[c,d]=ends(next);
       for(const contact of fixedPoints){
         if(equal(contact,a)||equal(contact,b)||!onWire(contact,old))continue;
         const t=Math.abs(b.x-a.x)>=Math.abs(b.y-a.y)?(contact.x-a.x)/(b.x-a.x):(contact.y-a.y)/(b.y-a.y);
-        if(Number.isFinite(t))bridge(contact,{x:c.x+t*(d.x-c.x),y:c.y+t*(d.y-c.y)},old.props);
+        if(Number.isFinite(t))links.push({a:contact,b:{x:c.x+t*(d.x-c.x),y:c.y+t*(d.y-c.y)},props:old.props,verticalFirst:false,net:nets.netOfWire(old.id)});
       }
     }
   }
   const base=rewritten.size?{...moved,records:moved.records.flatMap(r=>rewritten.get(r.id)??[r])}:moved;
-  return addSegments(base,bridges);
+  const points:Tagged[]=[],segments:{w:WireRecord;net?:string}[]=[];
+  for(const r of base.records){
+    if(r.kind==='wire'){const net=nets.netOfWire(r.id);segments.push({w:r,net});points.push(...ends(r).map(p=>({...p,net})));}
+    if(r.kind==='instance')points.push(...pins(r,lib).map(p=>({x:p.x,y:p.y,net:nets.netOfPin(r.id,p.name)})));
+  }
+  const added:WireRecord[]=[],routed=new Set<string>();
+  // Straight links have no alternative, so the others make room for them.
+  for(const link of links.filter(l=>!equal(l.a,l.b)).sort((p,q)=>Number(p.a.x!==p.b.x&&p.a.y!==p.b.y)-Number(q.a.x!==q.b.x&&q.a.y!==q.b.y))){
+    const id=key(link.a)+' '+key(link.b);
+    if(routed.has(id))continue;
+    routed.add(id);
+    const path=clearRoute(link,points,segments),legs=path.slice(1).map((p,i):WireRecord=>({kind:'wire',id:allocate(),x1:path[i]!.x,y1:path[i]!.y,x2:p.x,y2:p.y,props:link.props,dirty:true}));
+    added.push(...legs);
+    for(const w of legs){segments.push({w,net:link.net});points.push(...ends(w).map(p=>({...p,net:link.net})));}
+  }
+  return addSegments(base,added);
+}
+interface Link {a:Point;b:Point;props:string;verticalFirst:boolean;net?:string}
+type Tagged=Point&{net?:string};
+
+/** The shortest simple path that touches no other net. Crossing another wire is fine; ending, turning or running along it is not. */
+function clearRoute({a,b,net,verticalFirst}:Link,points:Tagged[],segments:{w:WireRecord;net?:string}[]):Point[] {
+  const foreignPoints=points.filter(p=>p.net!==net),foreignWires=segments.filter(s=>s.net!==net).map(s=>s.w);
+  const clean=(path:Point[])=>path.filter((p,i)=>!i||!equal(p,path[i-1]!)).filter((p,i,all)=>{
+    const q=all[i-1],r=all[i+1];
+    return !q||!r||!(q.x===p.x&&p.x===r.x&&(p.y-q.y)*(r.y-p.y)>0||q.y===p.y&&p.y===r.y&&(p.x-q.x)*(r.x-p.x)>0);
+  });
+  const clear=(path:Point[])=>path.every((p,i)=>{
+    if(foreignWires.some(w=>onWire(p,w)))return false;
+    if(!i)return true;
+    const q=path[i-1]!,leg={x1:q.x,y1:q.y,x2:p.x,y2:p.y} as WireRecord;
+    return !foreignPoints.some(f=>onWire(f,leg));
+  });
+  const preferred=route(a,b,verticalFirst);
+  if(clear(preferred))return preferred;
+  const other=route(a,b,!verticalFirst);
+  if(clear(other))return other;
+  const offsets=(p:number,q:number)=>{
+    const low=Math.floor((Math.min(p,q)-80)/10)*10,high=Math.max(p,q)+80,list:number[]=[];
+    for(let v=low;v<=high;v+=10)list.push(v);
+    return list.sort((u,v)=>Math.abs(u-p)+Math.abs(u-q)-Math.abs(v-p)-Math.abs(v-q));
+  };
+  const xs=offsets(a.x,b.x),ys=offsets(a.y,b.y);
+  const length=(path:Point[])=>path.slice(1).reduce((n,p,i)=>n+Math.abs(p.x-path[i]!.x)+Math.abs(p.y-path[i]!.y),0);
+  const bent=[...xs.map(x=>[a,{x,y:a.y},{x,y:b.y},b]),...ys.map(y=>[a,{x:a.x,y},{x:b.x,y},b])].map(clean).sort((p,q)=>length(p)-length(q)).find(clear);
+  if(bent)return bent;
+  return xs.flatMap(x=>ys.flatMap(y=>[[a,{x,y:a.y},{x,y},{x:b.x,y},b],[a,{x:a.x,y},{x,y},{x,y:b.y},b]])).map(clean).sort((p,q)=>length(p)-length(q)).find(clear)??preferred;
 }
 
 export type SnapSite = Point & {kind:'pin'|'end';instance?:string;pin?:string;wire?:string;net?:string};

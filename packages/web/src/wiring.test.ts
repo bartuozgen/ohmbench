@@ -84,7 +84,7 @@ it('does not pull a stationary tap away when stretching its device',()=>{
   const r=instances(doc)[0]!,tap=wires(doc)[1]!;
   const moved=relocate(doc,[r.id],'stretch',point(40,0),lib);
   expect(topology(moved).netOfWire(tap.id)).toBe(topology(moved).netOfPin(r.id,'P'));
-  expect(moved.records.find(r=>r.id===tap.id)).toBe(tap);
+  expect(moved.records.find(r=>r.id===tap.id)).toMatchObject({x1:tap.x1,y1:tap.y1,x2:tap.x2,y2:tap.y2});
 });
 
 it('merges a plain extension of a named wire and preserves the net name',()=>{
@@ -92,4 +92,27 @@ it('merges a plain extension of a named wire and preserves the net name',()=>{
   const extended=addPath(doc,[point(20,0),point(60,0)]);
   expect(wires(extended)).toHaveLength(1);
   expect(topology(extended).nets[0]?.name).toBe('out');
+});
+
+it.each(['two_stage_ota','common_source','diff_pair_tb','rc_lowpass'])('never shorts or opens a net while devices of %s are dragged around',name=>{
+  const doc=parseSch(readFileSync('examples/'+name+'.sch','utf8')),symbols=new Map<string,typeof def>();
+  for(const r of instances(doc))if(!symbols.has(r.symbol))try{symbols.set(r.symbol,loadSymbol(r.symbol,r.symbol,readFileSync('symbols/'+r.symbol,'utf8')));}catch{/* examples may use their own cells */}
+  const nets=(d:typeof doc)=>connect(d,r=>symbols.get(r)??null).nets.map(n=>n.pins.map(p=>p.instanceId+'.'+p.pin).sort().join(' ')).filter(Boolean).sort();
+  const before=nets(doc),failures:string[]=[];
+  let checked=0;
+  for(const r of instances(doc)){
+    if(!symbols.get(r.symbol)?.pins.length)continue;
+    for(const [x,y] of [[10,0],[0,10],[-20,0],[0,-20],[60,30],[-30,20],[20,-40]]as const){
+      const next=relocate(doc,[r.id],'stretch',point(x,y),symbols);
+      // A device dropped right onto a foreign pin or wire is meant to connect there.
+      const plain=connect(relocate(doc,[r.id],'move',point(x,y),symbols),s=>symbols.get(s)??null),names=connect(doc,s=>symbols.get(s)??null);
+      const lands=symbols.get(r.symbol)!.pins.some(p=>{const net=plain.nets.find(n=>n.pins.some(q=>q.instanceId===r.id&&q.pin===p.name));
+        return net!.wireIds.some(id=>names.netOfWire(id)!==names.netOfPin(r.id,p.name))||net!.pins.some(q=>q.instanceId!==r.id&&names.netOfPin(q.instanceId,q.pin)!==names.netOfPin(r.id,p.name));});
+      if(!lands)checked++;
+      if(!lands&&JSON.stringify(nets(next))!==JSON.stringify(before))failures.push(r.props.slice(0,12)+' '+x+','+y);
+      expect(wires(next).every(w=>w.x1===w.x2||w.y1===w.y2)).toBe(true);
+    }
+  }
+  expect(failures).toEqual([]);
+  expect(checked).toBeGreaterThan(20);
 });

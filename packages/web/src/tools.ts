@@ -99,7 +99,8 @@ export function transition(s:ToolState,a:Action,selection:string[]):[ToolState,E
       const placement={...s.placement,...turn(s.placement,'rotate')};
       return result({...next,placement,last:{...save(s),placement}});
     }
-    return result(next,{type:'context',at});
+    // The menu acts on the selection, so the object under the pointer must be in it.
+    return result(next,...(g.ids.length?[{type:'select' as const,ids:g.ids}]:[]),{type:'context',at});
   }
   if(g.kind==='zoom'){
     if(s.anchor)return result({...next,anchor:undefined,mode:'select'},{type:'rectangle',mode:'zoom',a:s.anchor,b:at.raw,modifier:g.modifier});
