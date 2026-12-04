@@ -28,7 +28,7 @@ group('edit script', () => {
         expect(() => scriptWords('set V1 value="dc')).toThrow('quote');
     });
     it('sets parameters and changes nothing else', () => {
-        const before = deck(ota()).split('\n'), after = play('!set RD1 value=10k', '!set M1 w=40u l=2u').text.split('\n');
+        const before = deck(ota()).split('\n'), after = play('!set RD1 value=10k', '!set M1 W=40u l=2u').text.split('\n');
         expect(after.filter((l, i) => l !== before[i])).toHaveLength(2);
         expect(line(after.join('\n'), 'M1')).toContain('w=40u l=2u');
     });

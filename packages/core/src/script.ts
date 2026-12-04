@@ -131,11 +131,17 @@ export class EditScript {
         });
     }
 
+    /** The spelling of a parameter that the device already has, since symbols differ in w and W. */
+    private key(wanted: string, known: Record<string, string>) {
+        return wanted in known ? wanted : Object.keys(known).find(k => k.toLowerCase() === wanted.toLowerCase()) ?? wanted;
+    }
+
     private set([name, ...words]: string[]) {
         let device = this.find(name);
         const parameters = this.parameters(words);
         if (!parameters.length) throw Error('Nothing to set on ' + name);
-        for (const [key, value] of parameters) {
+        for (const [wanted, value] of parameters) {
+            const key = this.key(wanted, parseAttrs(device.props));
             const current = getAttr(device.props, 'name')!;
             if (key === 'name' && this.instances().some(r => r.id !== device.id && getAttr(r.props, 'name')?.toLowerCase() === value.toLowerCase()))
                 throw Error('The name ' + value + ' is already used');
@@ -279,7 +285,7 @@ export class EditScript {
             else if (word === 'flip') flip = 1;
             else throw Error('Unexpected ' + word);
         }
-        const parameters = { ...symbol.template, ...Object.fromEntries(this.parameters(settings)), name };
+        const parameters = { ...symbol.template, ...Object.fromEntries(this.parameters(settings).map(([k, v]) => [this.key(k, symbol.template), v])), name };
         if (!place) {
             const anchors = near ? [this.find(near)].map((r): Point => [r.x, r.y]) : nets.filter(n => n && n !== '0').flatMap(n => {
                 const points = this.netPoints(n);
@@ -507,7 +513,7 @@ export function quickCommand(request: string, doc: SchDocument): string[] | unde
     if (target) {
         const properties = parseAttrs(devices.get(target.toLowerCase())!.props);
         // Unknown parameter names may be a mistake that the model can interpret.
-        return assign![2]!.trim().split(/\s+/).every(p => p.split('=')[0]! in properties) ? ['!set ' + target + ' ' + assign![2]!.trim()] : undefined;
+        return assign![2]!.trim().split(/\s+/).every(p => Object.keys(properties).some(k => k.toLowerCase() === p.split('=')[0]!.toLowerCase())) ? ['!set ' + target + ' ' + assign![2]!.trim()] : undefined;
     }
     const value = new RegExp(String.raw`^(?:(?:set|change|make)\s+)?((?:\S+(?:\s*,\s*|\s+(?:and|ve)\s+))*\S+?)\s*(?:=|\s(?:to|=)\s|\s)\s*(${quantity})(?:\s+(?:yap|olsun))?$`, 'i').exec(text);
     if (!value) return undefined;

@@ -31,7 +31,9 @@ export function circuitText(file: string, doc: SchDocument, resolve: SymbolResol
     const used = new Set(doc.records.flatMap(r => r.kind === 'instance' ? [symbolReference(r).replace(/^devices\//, '').replace(/\.sym$/, '')] : []));
     const pins = (ref: string, name: string) => {
         const symbol = resolve(ref, file);
-        return symbol && simulationPins(symbol).length ? [name + '(' + simulationPins(symbol).map(p => p.name).join(',') + ')'] : [];
+        if (!symbol || !simulationPins(symbol).length) return [];
+        const parameters = Object.entries(symbol.template).filter(([k, v]) => k !== 'name' && /^[\w.+-]{1,20}$/.test(v)).slice(0, 5).map(([k, v]) => ' ' + k + '=' + v).join('');
+        return [name + '(' + simulationPins(symbol).map(p => p.name).join(',') + ')' + parameters];
     };
     // Prefer process devices from the folders that this design already draws from.
     const folders = new Set([...used].map(ref => path.posix.dirname(ref)).filter(dir => dir !== '.'));
@@ -42,7 +44,7 @@ export function circuitText(file: string, doc: SchDocument, resolve: SymbolResol
         const r = doc.records.find(r => r.id === id);
         return id.startsWith('markup:') ? ['user drawing ' + id.slice(7, 1000)] : r?.kind === 'instance' ? [getAttr(r.props, 'name') ?? r.symbol] : r?.kind === 'wire' ? ['wire ' + [r.x1, r.y1, r.x2, r.y2].join(',')] : [];
     });
-    const parts = ['Circuit ' + path.basename(file) + ':\n' + describe(doc, resolve, file), 'Other symbols: ' + available.join(' ')];
+    const parts = ['Circuit ' + path.basename(file) + ':\n' + describe(doc, resolve, file), 'Other symbols: ' + available.join('; ')];
     if (chosen.length) parts.push('Selected by the user: ' + chosen.join(', '));
     if (run?.op) {
         const nodes = Object.entries(run.op.nodes).slice(0, 150).map(([k, v]) => k + '=' + short(v));
