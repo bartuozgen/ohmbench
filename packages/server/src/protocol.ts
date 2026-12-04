@@ -18,7 +18,7 @@ export interface ApiRoutes {
   'POST /api/tools/:id/:action': { req: { path?: string; runId?: string; extracted?: string; setup?: string; confirmHash?: string }; res: { jobId: string } };
   'GET /api/assistant/account': { res: { available: boolean; signedIn: boolean; email: string | null; plan: string | null; usedPercent: number | null; resetsAt: number | null; error: string | null } };
   'POST /api/assistant/login': { req: { method: 'browser' | 'device' }; res: { authUrl?: string; verificationUrl?: string; userCode?: string } };
-  'POST /api/assistant/message': { req: { path: string; text: string; schematic: string; selection: string[]; runId?: string }; res: { turnId: string } };
+  'POST /api/assistant/message': { req: { path: string; text: string; schematic: string; selection: string[]; runId?: string; careful?: boolean }; res: { turnId: string } };
   'POST /api/assistant/stop': { res: { ok: true } };
 }
 export type WsEvent =
@@ -27,7 +27,9 @@ export type WsEvent =
   | { type: 'tool.log'; jobId: string; line: string }
   | { type: 'tool.done'; jobId: string; exitCode: number; summary: string }
   | { type: 'assistant.delta'; turnId: string; text: string }
-  | { type: 'assistant.done'; turnId: string; message: string; ops: EditOp[]; error?: string }
+  /** A command of the answer has run; ops holds all edits of the turn so far */
+  | { type: 'assistant.edit'; turnId: string; command: string; error?: string; ops: EditOp[] }
+  | { type: 'assistant.done'; turnId: string; ops: EditOp[]; simulate?: boolean; error?: string }
   | { type: 'assistant.account' }
   | { type: 'file.changed'; path: string; mtime: number }
   /** Commands arriving on the local Tcl-style command port, applied by the open editor */

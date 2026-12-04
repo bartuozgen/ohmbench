@@ -28,8 +28,8 @@ export function Preview({refName,lib,rot=0,flip=0,props=noProps}:{refName:string
     drawRecord(ctx,record,lib,{ink:col('ink'),wire:col('ink'),text:col('t2'),mark:col('mark')},v.scale);
   },[refName,lib,rot,flip,props]);return <canvas className="preview" ref={ref} aria-label="Symbol preview"/>;
 }
-export function usePreference<T extends string|number>(key:string,fallback:T) {
-  const [value,set]=useState<T>(()=>{try{if(typeof window==='undefined')return fallback;const raw=localStorage.getItem('ohmbench.'+key);if(raw==null)return fallback;if(typeof fallback==='number'){const v=Number(raw);return Number.isFinite(v)?v as T:fallback;}return raw as T;}catch{return fallback;}});
+export function usePreference<T extends string|number|boolean>(key:string,fallback:T) {
+  const [value,set]=useState<T>(()=>{try{if(typeof window==='undefined')return fallback;const raw=localStorage.getItem('ohmbench.'+key);if(raw==null)return fallback;if(typeof fallback==='number'){const v=Number(raw);return Number.isFinite(v)?v as T:fallback;}return (typeof fallback==='boolean'?raw==='true':raw) as T;}catch{return fallback;}});
   useEffect(()=>{try{localStorage.setItem('ohmbench.'+key,String(value));}catch{}},[key,value]);return [value,set] as const;
 }
 export function opFields(data:Record<string,number>={},symbol=''){

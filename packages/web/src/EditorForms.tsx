@@ -47,11 +47,14 @@ function OrientButtons({value,change}:{value:Orientation;change(o:Orientation):v
   </div>;
 }
 
+/** Typing "res" should offer res.sym before every other cell that contains those letters. */
+const rank=(ref:string,query:string)=>{const cell=ref.split('/').at(-1)!.replace(/\.sym$/,'').toLowerCase(),q=query.toLowerCase();return !q?0:cell===q?0:cell.startsWith(q)?1:2;};
 export function InstanceForm({groups,lib,load,initial,apply}:{groups:SymbolGroup[];lib:Library;load(ref:string):Promise<void>;initial?:Placement;apply(p:Placement):void}){
   const [ref,setRef]=useState(initial?.symbol??'');
   const [library,setLibrary]=useState(''),[query,setQuery]=useState('');
   const [draft,setDraft]=useState(initial??emptyPlacement),[error,setError]=useState('');
-  const choices=[...new Set(groups.filter(g=>!library||g.library===library).flatMap(g=>g.refs))].sort().filter(r=>r.toLowerCase().includes(query.toLowerCase()));
+  const choices=[...new Set(groups.filter(g=>!library||g.library===library).flatMap(g=>g.refs))].sort().filter(r=>r.toLowerCase().includes(query.toLowerCase()))
+    .sort((a,b)=>rank(a,query)-rank(b,query));
   const chosen=ref||choices[0]||'';
   useEffect(()=>{
     let active=true;
@@ -61,7 +64,7 @@ export function InstanceForm({groups,lib,load,initial,apply}:{groups:SymbolGroup
   },[chosen,load]);
   const def=lib.get(chosen),properties={...def?.template,...(draft.symbol===chosen?draft.props:{})};
   const patch=(props:Record<string,string>)=>setDraft(p=>({...p,symbol:chosen,props:{...properties,...props}}));
-  const choose=(value:string)=>{setRef(value);setDraft(p=>({...p,symbol:value,props:{}}));};
+  const choose=(value:string)=>{setRef(value);setDraft(p=>({...p,symbol:value,props:{},rot:0,flip:0}));};
   return <form onSubmit={e=>{e.preventDefault();if(def)apply({...draft,symbol:chosen,props:properties});}}>
     <label className="field">Library<select aria-label="Library" value={library} onChange={e=>{setLibrary(e.target.value);choose('');}}><option value="">All libraries</option>{groups.map(g=><option key={g.library}>{g.library}</option>)}</select></label>
     <label className="field">Search cells<input data-initial-focus aria-label="Search cells" value={query} onChange={e=>{setQuery(e.target.value);choose('');}}/></label>

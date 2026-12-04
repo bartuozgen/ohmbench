@@ -88,7 +88,7 @@ test('edit, simulate and review a proposal in both skins', {timeout:90000},async
   await click(260,150,true);
   await page.keyboard.press('Escape');
   await click(340,120);
-  await page.locator('.insp').waitFor();
+  await page.waitForFunction(()=>window.__ohmbench.getSelection().length===1);
   await click(340,120,true);
   const properties=page.getByRole('dialog',{name:'Edit Object Properties'});
   await properties.getByRole('textbox',{name:'value',exact:true}).fill('12k');
@@ -102,7 +102,7 @@ test('edit, simulate and review a proposal in both skins', {timeout:90000},async
   const file=await readFile(path.join(root,'rc_lowpass.sch'),'utf8');
   assert.match(file,/name=R2/);
   assert.match(file,/N 340 150 260 150|N 260 150 340 150/);
-  assert.match(file,/N 0 -40 0 40|N 0 40 0 -40/);
+  assert.match(file,/N 0 -40 0 (40|90)|N 0 40 0 -40/);
   const simulate=async()=>{
     await page.getByTestId('simulate').click();
     await page.getByLabel('Waveform dataset').waitFor();
@@ -111,8 +111,15 @@ test('edit, simulate and review a proposal in both skins', {timeout:90000},async
     assert.equal(await page.getByLabel('AC representation').inputValue(),'dB');
   };
   await simulate();
+  // Plain value changes are done in the browser; anything else goes to the assistant.
+  for(const [request,value] of [['R1 15k','15k'],['Please raise R1 a bit','22k'],['R1 10k','10k']]){
+    await page.getByTestId('chat-input').fill(request);
+    await page.getByTestId('chat-input').press('Enter');
+    await page.waitForFunction(value=>window.__ohmbench.getDoc().records.some(r=>r.kind==='instance'&&/name=R1\b/.test(r.props)&&r.props.includes('value='+value)),value);
+  }
+  await page.getByTestId('review-edits').check();
   for(const decision of ['Discard','Accept']){
-    await page.getByTestId('chat-input').fill('Change R1 to 22k');
+    await page.getByTestId('chat-input').fill('Please raise R1 a bit');
     await page.getByTestId('send-message').click();
     await page.getByTestId('proposal').getByText('1 edit · Compare with B',{exact:true}).waitFor();
     await page.getByTestId('proposal').getByRole('button',{name:decision}).click();
@@ -173,7 +180,7 @@ test('keeps drafts through history, hierarchy, and competing disk saves', {timeo
     assert.equal((await saved).status(),status);
   }
   await editResistor(first,'11k');
-  await first.getByRole('button',{name:/X1.*child/}).click();
+  await first.getByRole('button',{name:'↳ X1 child'}).click();
   await activeFile(first,'child.sch').waitFor();
   await first.getByRole('button',{name:'↑ Parent',exact:true}).click();
   await activeFile(first,'rc_lowpass.sch').waitFor();

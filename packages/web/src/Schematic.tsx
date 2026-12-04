@@ -362,7 +362,7 @@ export function Schematic(p:Props) {
   return <div ref={holder} className="canvas">
     <canvas ref={canvas} tabIndex={0} data-testid="schematic-canvas" aria-label="Schematic editor" className="surface"
       style={{cursor:tool.mode==='select'?'default':'crosshair'}}
-      onPointerDown={e=>pointerEvent('down',e)} onPointerMove={e=>pointerEvent('hover',e)} onPointerUp={e=>pointerEvent('up',e)}
+      onPointerDown={e=>{autoFit.current=false;pointerEvent('down',e);}} onPointerMove={e=>pointerEvent('hover',e)} onPointerUp={e=>pointerEvent('up',e)}
       onPointerCancel={cancel} onLostPointerCapture={cancel} onPointerLeave={()=>update({type:'leave'})}
       onDoubleClick={e=>update({type:'double',at:target(e),shift:e.shiftKey})} onContextMenu={e=>e.preventDefault()}/>
   </div>;

@@ -74,10 +74,20 @@ export function App(){
       const def=loadSymbol(ref,data.path,data.text);setLibCache(prev=>({...prev,[from]:new Map(prev[from]??[]).set(ref,def)}));
     }).catch(e=>{pending.delete(key);throw e;});cache.current.set(key,promise);return promise;
   },[]);
-  const chat=service.chat(path),proposal=chat.proposal,stale=!!proposal&&proposal.base!==doc;
+  const chat=service.chat(path),proposal=chat.proposal,[careful,setCareful]=usePreference<boolean>('assistant-careful',false),[review,setReview]=usePreference<boolean>('assistant-review',false);
+  // Edits that are applied at once go on top of whatever was drawn while the assistant was answering.
+  const stale=review&&!!proposal&&proposal.base!==doc;
   const ops=proposal?.ops??(accepted?.path===path&&accepted.after===doc?accepted.ops:NO_OPS);
-  const before=proposal?.base??(ops.length?accepted?.before:undefined);
+  const before=proposal?doc:(ops.length?accepted?.before:undefined);
   const projected=useMemo(()=>{if(!proposal||stale)return {doc};try{return {doc:applyOps(doc,proposal.ops,r=>lib.get(r)??null,path)};}catch(e){return {doc,error:String(e)};}},[proposal,doc,lib,path,stale]);
+  function acceptEdits(){if(proposal&&!stale&&!projected.error){file.commit(projected.doc);setAccepted({path,before:doc,after:projected.doc,ops:proposal.ops});chat.clear();setOld(false);
+    const known=new Set(doc.records.map(r=>r.id)),added=instances(projected.doc).filter(r=>!known.has(r.id));
+    requestAnimationFrame(()=>{const view=canvas.current,box=document.querySelector('[data-testid=schematic-canvas]')?.getBoundingClientRect();
+      if(view&&box&&added.some(r=>{const p=view.worldToScreen(r);return p.x<box.left+20||p.x>box.right-20||p.y<box.top+20||p.y>box.bottom-20;}))view.fit();});}}
+  useEffect(()=>{const turn=chat.finished;if(!turn||review&&turn.ops.length)return;
+    if(turn.ops.length){if(stale||projected.error)return;acceptEdits();}else chat.clear();
+    if(turn.simulate)startSimulation(projected.doc);
+  },[chat.finished,review,stale,projected.error]);
   const visible=old&&before&&!stale?before:projected.doc;
   const refsKey=useMemo(()=>JSON.stringify([...new Set(instances(visible).filter(r=>!lib.has('#embedded/'+r.id)).map(symbolReference))]),[visible,lib]);
   useEffect(()=>{let active=true;setLibError('');const list=JSON.parse(refsKey) as string[];
@@ -136,6 +146,9 @@ export function App(){
     if(previousModal.current&&!modal&&!file.conflict)canvas.current?.focus();
     previousModal.current=modal;
   },[modal,file.conflict]);
+  function startSimulation(doc:SchDocument){if(!service.connected){report('Connect to the local server to simulate.');return;}if(run&&!run.done)return;setDock('Run log');setDockClosed(0);setStartupLogs(old=>({...old,[path]:''}));
+    safely(async()=>{try{await service.simulate(path,doc);}catch(e){setStartupLogs(old=>({...old,[path]:String(e)}));report(String(e));
+      const result=await api<Netlist>('netlist','POST',{path,text:writeSch(doc),format:'spice'});setNetlists(n=>({...n,[path]:{result,doc}}));}});}
   function runCommand(c:Command){
     setMenu('');setContext(undefined);
     if(c==='Select'){
@@ -202,9 +215,7 @@ export function App(){
     if(c==='Zoom in x2'||c==='Zoom out x2'){if(canvasStatus.mode==='select')lastView.current=c;canvas.current?.zoom(c==='Zoom in x2'?2:.5);return;}
     if(c==='Return to parent'){const parent=parents.current.pop();if(parent)safely(()=>file.open(parent));else report('No parent schematic.');return;}
     if(c==='Generate netlist'){safely(generate);return;}
-    if(c==='Simulate'){if(!service.connected){report('Connect to the local server to simulate.');return;}if(!run||run.done){setDock('Run log');setDockClosed(0);setStartupLogs(old=>({...old,[path]:''}));
-      safely(async()=>{try{await service.simulate(path,doc);}catch(e){setStartupLogs(old=>({...old,[path]:String(e)}));report(String(e));
-        const result=await api<Netlist>('netlist','POST',{path,text:writeSch(doc),format:'spice'});setNetlists(n=>({...n,[path]:{result,doc}}));}});}return;}
+    if(c==='Simulate'){startSimulation(doc);return;}
     if(c==='Stop simulation'){if(run&&!run.done)safely(()=>service.stopRun(run.id));return;}
     if(proposal||old){report('Resolve the schematic comparison before editing.');return;}
     if(c==='Undo'||c==='Redo'){
@@ -359,7 +370,7 @@ export function App(){
     context={setContext} repeatView={()=>launch('Repeat')} clearViewRepeat={()=>{lastView.current=undefined;}}/>
   {!path&&<div className="start"><b>Open a schematic</b><div className="actions"><button className="btn" onClick={()=>dialog('files')}>Browse files</button><button className="btn primary" onClick={()=>dialog('new')}>New schematic</button></div></div>}
   {path.endsWith('.sym')&&<div className="symboltools">{(['Line','Box','Arc','Pin','Text'] as const).map(c=><button className="btn" key={c} onClick={()=>launch(c)}>{c}</button>)}</div>}
-  {device&&tab!=='test'&&<div className="insp"><div className="id"><b>{deviceName}</b><span>{cell(device.symbol)}</span></div><div className="grid">{opFields(op,device?.symbol).map(v=><div key={v.key}><i>{v.key}</i>{v.text}</div>)}</div></div>}
+  {device&&op&&tab!=='test'&&<div className="insp"><div className="id"><b>{deviceName}</b><span>{cell(device.symbol)}</span></div><div className="grid">{opFields(op,device?.symbol).map(v=><div key={v.key}><i>{v.key}</i>{v.text}</div>)}</div></div>}
   </div>
   {tab==='test'&&path&&<TestEnvironment doc={doc} lib={lib} path={path} commit={commit} measures={matchingRun?run?.measures??{}:{}} error={report} running={activeRun} canRun={service.connected&&!service.starting&&!path.endsWith('.sym')} run={()=>launch('Simulate')} stop={()=>launch('Stop simulation')} plot={()=>launch('Waveforms')}/>}
   {!dockClosed&&<Splitter label="Resize waveform dock" vertical onDelta={d=>setDh(x=>Math.max(92,Math.min(innerHeight*.45,x-d)))}/>}
@@ -369,7 +380,7 @@ export function App(){
   {!dockClosed&&dock!=='Waveforms'&&(dock==='Tool log'?<><select aria-label="Tool job" value={service.jobId} onChange={e=>service.setJobId(e.target.value)}>{Object.keys(service.jobs).map(j=><option key={j}>{j}</option>)}</select><pre className="log">{service.jobs[service.jobId]?.join('\n')||'No tool output'}</pre></>:<div className="log" role="log">{startupLogs[path]&&<p>{startupLogs[path]}</p>}{errors.map((d,i)=><button key={'diagnostic'+i} onClick={()=>locate(d.recordIds)}>{d.message}</button>)}{run?.lines.length?run.lines.map((line,i)=>{const r=named.find(r=>line.toLowerCase().split(/[^\w.]+/).includes(nameOf(r).toLowerCase()));return r?<button key={i} onClick={()=>locate([r.id])}>{line}</button>:<div key={i}>{line}</div>;}):'No simulation output'}</div>)}</section></section>
   {!rightClosed&&<Splitter className="right-splitter" label="Resize inspector pane" onDelta={d=>setRw(x=>Math.max(250,Math.min(innerWidth*.29,x-d)))}/>}
   <aside className="pane right" hidden={!!rightClosed}><div className="rtabs" role="tablist" aria-label="Inspector">{['Assistant','Properties','Netlist'].map(v=>tabButton(v,right===v,()=>{if(v==='Properties'){setLeftClosed(0);setPropertyClosed(0);}setRight(v);},v.toLowerCase()+'-tab'))}</div>
-  {right==='Assistant'?<Assistant account={service.account} messages={chat.messages} pending={chat.pending} connected={service.connected} path={path} mentions={[...new Set([...named.map(nameOf),...(connectivity?.nets.map(n=>n.name)??[])])]} selected={selection.map(r=>r.kind==='instance'?nameOf(r):r.id)} marks={marks.length} clearMarks={()=>setMarks([])} auth={service.auth} refresh={()=>safely(service.refreshAccount)} login={method=>safely(()=>service.login(method))} send={text=>safely(()=>service.send(path,doc,text,[...selected,...marks.map(stroke=>'markup:'+JSON.stringify(stroke))],run?.id))} stop={()=>safely(service.stopChat)} changes={proposal?.ops.length??0} stale={stale||!!projected.error} accept={()=>{if(proposal&&!stale&&!projected.error){file.commit(projected.doc);setAccepted({path,before:doc,after:projected.doc,ops:proposal.ops});chat.clear();setOld(false);}}} discard={()=>{chat.clear();setOld(false);}}/>:
+  {right==='Assistant'?<Assistant account={service.account} messages={chat.messages} pending={chat.pending} connected={service.connected} path={path} mentions={[...new Set([...named.map(nameOf),...(connectivity?.nets.map(n=>n.name)??[])])]} selected={selection.map(r=>r.kind==='instance'?nameOf(r):r.id)} marks={marks.length} clearMarks={()=>setMarks([])} auth={service.auth} refresh={()=>safely(service.refreshAccount)} login={method=>safely(()=>service.login(method))} send={text=>safely(()=>/^(undo|geri al)[.!]?$/i.test(text)?file.history(false):service.send(path,doc,text,[...selected,...marks.map(stroke=>'markup:'+JSON.stringify(stroke))],run?.id,careful,r=>lib.get(r)??null))} stop={()=>safely(service.stopChat)} changes={chat.finished&&(review||stale||projected.error)?chat.finished.ops.length:0} stale={stale||!!projected.error} careful={careful} setCareful={setCareful} review={review} setReview={setReview} accept={()=>{const simulate=chat.finished?.simulate;acceptEdits();if(simulate)startSimulation(projected.doc);}} discard={()=>{chat.clear();setOld(false);}}/>:
   right==='Properties'?<div className="inspectbody"><button onClick={()=>{setLeftClosed(0);launch('Properties');}}>Edit selected objects</button></div>:
   <div className="inspectbody"><div className="actions"><select aria-label="Netlist format" value={format} onChange={e=>setFormat(e.target.value)}>{['spice','spectre','verilog','vhdl','tedax'].map(n=><option key={n}>{n}</option>)}</select><button className="btn" disabled={!path} onClick={()=>safely(generate)}>Generate</button></div>{errors.map((err,i)=><button className="diagnostic" key={i} onClick={()=>locate(err.recordIds)}>{err.severity} · {err.message}</button>)}<pre className="netlist">{netlists[path]?.doc===doc?netlists[path]?.result.text:'Generate a netlist for the current document.'}</pre></div>}</aside></div>
   <footer className="cadstatus">

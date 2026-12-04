@@ -110,3 +110,6 @@ dialog{border:1px solid var(--line);border-radius:var(--r);background:var(--pane
 .propertygrid textarea{width:100%;padding:2px 3px;resize:vertical}
 .propertydock.collapsed{min-height:22px}
 .dockheading button{padding:0;border:0;background:none;font-weight:inherit}
+.who{display:flex;gap:8px}.edit{display:grid;grid-template-columns:auto 1fr;gap:0 8px;font:12px/18px var(--mono);overflow-wrap:anywhere}.edit::before{content:'✓'}.edit.failed{opacity:.75}.edit.failed::before{content:'✗'}.edit.failed span{grid-column:2}.edit.failed code{text-decoration:line-through}
+/* Floats above the canvas, so that selecting a device never moves the drawing. */
+.app .editorzone{position:relative}.app .editorzone>.insp{position:absolute;left:4px;bottom:4px;right:4px;margin:0;max-width:760px;background:#101418e6;color:#e8edf0;border:1px solid #4a5560;pointer-events:none}.app .insp .id span,.app .insp .grid i{color:#9fb0ba}
