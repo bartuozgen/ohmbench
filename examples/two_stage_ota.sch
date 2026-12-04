@@ -59,6 +59,9 @@ C {devices/res.sym} 1000 310 0 0 {name=RL value=24k}
 N 1000 210 1000 280 {}
 C {devices/lab_pin.sym} 1000 240 0 0 {name=p18 lab=out}
 C {devices/gnd.sym} 1000 340 0 0 {name=p19 lab=0}
+C {devices/capa.sym} 1100 310 0 0 {name=CL value=2p}
+C {devices/lab_pin.sym} 1100 280 0 0 {name=p20 lab=out}
+C {devices/gnd.sym} 1100 340 0 0 {name=p21 lab=0}
 C {devices/code_shown.sym} 1220 0 0 0 {name=Analysis value=".model NDEV NMOS (level=1 vto=0.6 kp=100u lambda=0.02)
 .model PDEV PMOS (level=1 vto=-0.6 kp=50u lambda=0.02)
 .control
@@ -69,8 +72,8 @@ let sat2 = abs(@m2[vds]) - abs(@m2[vdsat])
 print sat2
 let sat3 = abs(@m3[vds]) - abs(@m3[vdsat])
 print sat3
-ac lin 1 10 10
-let gain = mag(v(out))
+ac dec 20 10 1G
+let gain = mag(v(out)[0])
 print gain
 write two_stage_ota.raw all
 quit 0

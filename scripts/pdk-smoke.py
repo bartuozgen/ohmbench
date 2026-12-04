@@ -5,11 +5,12 @@ import json
 import os
 from pathlib import Path
 import re
+import selectors
 import shutil
 import subprocess
 import tempfile
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
@@ -37,19 +38,39 @@ def benches(tech):
     return sorted(candidates, key=lambda p: (p.stat().st_size, str(p.relative_to(tech))))
 
 
+def startup_line(stream, timeout):
+    deadline = time.monotonic() + timeout
+    line = bytearray()
+    with selectors.DefaultSelector() as selector:
+        selector.register(stream, selectors.EVENT_READ)
+        while len(line) < 8192 and selector.select(max(0, deadline - time.monotonic())):
+            chunk = os.read(stream.fileno(), 8192 - len(line))
+            if not chunk:
+                break
+            line.extend(chunk)
+            if b'\n' in chunk:
+                return line.partition(b'\n')[0].decode().strip()
+    return ''
+
+
 def run(source, pdk, timeout):
     launcher = Path(__file__).resolve().parents[1] / 'build/ohmbench/ohmbench.mjs'
     with tempfile.TemporaryDirectory() as tmp:
         shutil.copyfile(source, Path(tmp) / source.name)
         env = dict(os.environ, PDK=pdk, XSCHEM_LIBRARY_PATH=os.pathsep.join(
             filter(None, [str(source.parent), os.environ.get('XSCHEM_LIBRARY_PATH')])))
-        server = subprocess.Popen(['node', str(launcher), tmp, '--no-open'], env=env,
-                                  stdout=subprocess.PIPE, text=True)
+        server = None
         try:
-            url = urlsplit(server.stdout.readline().strip())
-            if url.hostname != '127.0.0.1':
-                raise RuntimeError('local server did not start')
-            headers = {'x-ohmbench-token': parse_qs(url.query)['token'][0],
+            try:
+                server = subprocess.Popen(['node', str(launcher), tmp, '--no-open'], env=env,
+                                          stdout=subprocess.PIPE)
+                url = urlsplit(startup_line(server.stdout, timeout))
+                token = parse_qs(url.query).get('token', [''])[0]
+                if url.scheme != 'http' or url.hostname != '127.0.0.1' or not url.port or not token:
+                    return 'local server did not start'
+            except (OSError, ValueError):
+                return 'local server did not start'
+            headers = {'x-ohmbench-token': token,
                        'content-type': 'application/json'}
 
             def request(route, body=None):
@@ -74,9 +95,17 @@ def run(source, pdk, timeout):
                 return 'timeout'
         except HTTPError as error:
             return json.load(error).get('error', str(error.code)).splitlines()[0]
+        except (URLError, TimeoutError):
+            return 'local server did not respond'
         finally:
-            server.terminate()
-            server.wait(timeout=10)
+            if server is not None:
+                server.terminate()
+                try:
+                    server.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait()
+                server.stdout.close()
 
 
 def main():

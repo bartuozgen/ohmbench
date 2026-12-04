@@ -7,6 +7,37 @@ import type { Diagnostic, NetlistOptions, NetlistResult, SchDocument, SchematicR
 const enabled = (s?: string) => /^(1|yes|true|on)$/i.test(s ?? '');
 const basename = (s: string) => s.split('/').at(-1)!.replace(/\.(?:sym|sch)$/, '');
 function tclWord(s: string) { return '"' + s.replace(/[\\"$\[\]]/g, '\\$&') + '"'; }
+const defaultSpiceFormat = '@name @pinlist @symname';
+const formatPins = (sym: SymbolDef, format: string) => simulationPins(sym)
+    .filter((p, i, all) => !enabled(p.attrs[format + '_ignore']) && all.findIndex(q => q.name === p.name) === i);
+const extraFields = (sym: SymbolDef) => sym.attrs.extra?.trim().split(/\s+/).filter(Boolean) ?? [];
+
+function spicePorts(sym: SymbolDef, format: string) {
+    const pins = formatPins(sym, 'spice');
+    const extras = new Set(extraFields(sym));
+    const ports: string[] = [];
+    // SPICE takes positional nodes between the instance name and the model or
+    // subcircuit name. An extra field can appear in either position.
+    const words = format.replace(/^\s*tcleval\(([\s\S]*)\)\s*$/, '$1')
+        .replace(/\\+\r?\n/g, ' ').trim().split(/\s+/).filter(word => word !== '+');
+    const name = words.findIndex(word => /(?:^|[^\\])@name\b/.test(word));
+    for (const [index, word] of words.entries()) {
+        if (index <= name) continue;
+        if (word === '@pinlist') {
+            ports.push(...pins.map(pin => pin.name));
+            continue;
+        }
+        const named = /^@@([\w.$!:\[\]-]+)$/.exec(word);
+        const indexed = /^@#(\d+):net_name$/.exec(word);
+        const field = /^@(\w+)$/.exec(word);
+        if (named) ports.push(named[1]!);
+        else if (indexed && sym.pins[Number(indexed[1])]) ports.push(sym.pins[Number(indexed[1])]!.name);
+        else if (field && extras.has(field[1]!) && words[index + 1] && !words[index + 1]!.includes('=')) ports.push(field[1]!);
+        else break;
+    }
+    return ports.flatMap(expandBus);
+}
+
 export function netlist(doc: SchDocument, opts: NetlistOptions, resolve: SymbolResolver, schematic: SchematicResolver): NetlistResult;
 export function netlist(doc: SchDocument, resolve: SymbolResolver, schematic: SchematicResolver, opts: NetlistOptions): NetlistResult;
 export function netlist(doc: SchDocument, ...args: [
@@ -33,6 +64,7 @@ export function netlist(doc: SchDocument, ...args: [
         name: string;
         stop: boolean;
         context: Record<string, string>;
+        spiceFormat: string;
     };
     const queue: Child[] = [], variants: Child[] = [], seen = new Set<string>();
     function evaluate(value: string) {
@@ -44,7 +76,8 @@ export function netlist(doc: SchDocument, ...args: [
         return opts.evalTcl('subst ' + tclWord(match[1]!));
     }
     const spice = opts.format === 'spice', format = opts.format;
-    function section(doc: SchDocument, path: string, name: string, parent?: SymbolDef, stop = false, context: Record<string, string> = {}) {
+    function section(doc: SchDocument, path: string, name: string, parent?: Child) {
+        const { stop = false, context = {} } = parent ?? {};
         const symbols = instanceSymbols(doc, resolve, path);
         const ignores = new Map<string,string>();
         for (const record of doc.records) {
@@ -86,8 +119,10 @@ export function netlist(doc: SchDocument, ...args: [
                 catch { schematicName = undefined; }
             }
             const cell = basename(schematicName || sym.ref);
+            const fmt = (spice && (opts.lvs || enabled(options.lvs_netlist)) && a.lvs_format) || a[spice ? 'format' : format + '_format'];
             if (format !== 'tedax' && (sym.type === 'subcircuit' || sym.type === 'tcleval([symtype])') && !enabled(a[format + '_primitive'])) {
                 const base = basename(sym.ref);
+                const spiceFormat = fmt || defaultSpiceFormat;
                 const lookup = () => schematic(ref, sym.path) ?? (ref.includes('/') ? schematic(ref.slice(ref.lastIndexOf('/') + 1), sym.path) : null);
                 const sub = seen.has(base) && (cell === base || seen.has(cell)) ? null : lookup();
                 if (!seen.has(base)) {
@@ -101,7 +136,7 @@ export function netlist(doc: SchDocument, ...args: [
                         }
                     }
                     else if (sub)
-                        queue.push({ ...sub, sym, name: base, stop: enabled(a.spice_stop), context: sym.template });
+                        queue.push({ ...sub, sym, name: base, stop: enabled(a.spice_stop), context: sym.template, spiceFormat });
                     else
                         diagnostics.push({ severity: 'warning', code: 'missing-schematic', message: 'Missing schematic ' + ref, recordIds: [r.id], path });
                 }
@@ -109,13 +144,12 @@ export function netlist(doc: SchDocument, ...args: [
                     seen.add(cell);
                     const variant = schematic(schematicName!.replace(/(?:\.sch)?$/, '.sch'), sym.path) ?? sub;
                     if (variant)
-                        variants.push({ ...variant, sym, name: cell, stop: enabled(a.spice_stop), context: a });
+                        variants.push({ ...variant, sym, name: cell, stop: enabled(a.spice_stop), context: a, spiceFormat });
                 }
             }
-            const fmt = (spice && (opts.lvs || enabled(options.lvs_netlist)) && a.lvs_format) || a[spice ? 'format' : format + '_format'];
             if (!fmt && format !== 'tedax' && sym.type !== 'subcircuit')
                 continue;
-            const names = expandBus(a.name ?? ''), pins = simulationPins(sym).filter((p, i, all) => !enabled(p.attrs[format + '_ignore']) && all.findIndex(q => q.name === p.name) === i);
+            const names = expandBus(a.name ?? ''), pins = formatPins(sym, format);
             const deviceStart = devices.length;
             for (const [i, instanceName] of names.entries()) {
                 function pinNet(pin: string) {
@@ -177,7 +211,7 @@ export function netlist(doc: SchDocument, ...args: [
                 else if (format === 'spectre')
                     line = subst('@name ( @pinlist ) @symname');
                 else if (spice)
-                    line = subst('@name @pinlist @symname');
+                    line = subst(defaultSpiceFormat);
                 else
                     line = '';
                 if (format === 'tedax') {
@@ -194,7 +228,7 @@ export function netlist(doc: SchDocument, ...args: [
                     continue;
                 }
                 if (spice && sym.type !== 'netlist_commands') {
-                    line = line.replace(/[ \t]+m=1[ \t]*$/gm, '').replace(/\.save\s+v\(\s*([^()\s]+)\s*\)/gi, (_, n: string) => '.save v(' + n.toLowerCase() + ')');
+                    line = line.replace(/[ \t]+m=1?[ \t]*$/gm, '').replace(/\r?\n[ \t]*\+[ \t]*(?=\r?\n|$)/g, '').replace(/\.save\s+v\(\s*([^()\s]+)\s*\)/gi, (_, n: string) => '.save v(' + n.toLowerCase() + ')');
                 }
                 const model = a[spice ? 'device_model' : format + '_device_model'];
                 if (model) {
@@ -216,14 +250,15 @@ export function netlist(doc: SchDocument, ...args: [
                     for (const row of rows) devices.push(row[index]!);
             }
         }
-        const symPorts = parent ? simulationPins(parent).flatMap(p => expandBus(p.name)) : ports.flatMap(p => expandBus(p.label));
-        const extra = parent?.attrs.extra?.trim().split(/\s+/).filter(Boolean) ?? [];
-        const params = Object.entries(parent?.template ?? {}).filter(([k]) => !['name', 'm', '+', 'spiceprefix', ...extra].includes(k)).map(([k, v]) => k + '=' + v);
+        const symPorts = parent ? spice ? spicePorts(parent.sym, parent.spiceFormat)
+            : simulationPins(parent.sym).flatMap(p => expandBus(p.name)) : ports.flatMap(p => expandBus(p.label));
+        const extra = parent ? extraFields(parent.sym) : [];
+        const params = Object.entries(parent?.sym.template ?? {}).filter(([k]) => !['name', 'm', '+', 'spiceprefix', ...extra].includes(k)).map(([k, v]) => k + '=' + v);
         const tag = { spice: 'S', spectre: 'F', verilog: 'V', vhdl: 'G', tedax: 'E' }[format];
         const architecture = doc.records.flatMap(r => r.kind === 'header' && r.tag === tag && r.text ? [r.text.replace(/\\([{}\\])/g, '$1')] : []);
         const body = [...header, ...devices, ...architecture, ...code];
         if (spice)
-            sections.push([parent ? ['.subckt', name, ...symPorts, ...extra.filter(k => parent.attrs.format?.includes('@' + k)), ...params].join(' ') : '* ' + name, ...body, ...(parent ? ['.ends'] : [])].join('\n'));
+            sections.push([parent ? ['.subckt', name, ...symPorts, ...params].join(' ') : '* ' + name, ...body, ...(parent ? ['.ends'] : [])].join('\n'));
         else if (format === 'verilog' || format === 'vhdl')
             sections.push(hdlSection(format, name, ports, conn.nets.map(n => n.name), body));
         else if (format === 'tedax')
@@ -235,7 +270,7 @@ export function netlist(doc: SchDocument, ...args: [
     let i = 0, j = 0;
     while (i < queue.length || j < variants.length) {
         const sub = i < queue.length ? queue[i++]! : variants[j++]!;
-        section(sub.doc, sub.path, sub.name, sub.sym, sub.stop, sub.context);
+        section(sub.doc, sub.path, sub.name, sub);
     }
     return { text: [...sections, ...(spice ? [...globals].map(g => '.GLOBAL ' + g) : []), ...models, ...end, ...(spice ? ['.end'] : [])].join('\n') + '\n', diagnostics };
 }

@@ -7,14 +7,65 @@ export function decimate(xs:Float64Array,ys:Float64Array,left:number,right:numbe
   const flush=()=>{if(bucket===-1)return;for(const i of [...new Set([first,min,max,last])].sort((a,b)=>a-b))result.push({x:(project(xs[i]!)-low)/span,y:ys[i]!});};
   for(let i=0;i<Math.min(xs.length,ys.length);i++){
     const x=xs[i]!,y=ys[i]!;
-    if(x<left||x>right||!Number.isFinite(x+y))continue;
+    if(x<left||x>right||!Number.isFinite(x)||!Number.isFinite(y))continue;
     const pixel=Math.min(width-1,Math.floor((project(x)-low)/span*width));
     if(pixel!==bucket){flush();first=min=max=i;bucket=pixel;}
     if(y<ys[min]!)min=i;if(y>ys[max]!)max=i;last=i;
   }
   flush();return result;
 }
-export const fmt=(n:number|undefined)=>n==null||!Number.isFinite(n)?'—':Number(n.toPrecision(5)).toString();
+export function paddedRange(min:number,max:number,log=false):[number,number] {
+  if(!Number.isFinite(min)||!Number.isFinite(max))return log?[1,10]:[0,1];
+  if(min<max)return [min,max];
+  if(log)return [min/Math.sqrt(10),min*Math.sqrt(10)];
+  const padding=Math.abs(min)*.05||1;
+  return [min-padding,max+padding];
+}
+
+export function drawTrace(ctx:Pick<CanvasRenderingContext2D,'beginPath'|'arc'|'fill'|'moveTo'|'lineTo'|'stroke'>,
+  points:ReturnType<typeof decimate>,left:number,width:number,ordinate:(y:number)=>number) {
+  if(!points.length)return;
+  ctx.beginPath();
+  if(points.length===1){
+    const {x,y}=points[0]!;
+    ctx.arc(left+x*width,ordinate(y),3,0,Math.PI*2);
+    ctx.fill();
+    return;
+  }
+  for(const [index,{x,y}] of points.entries()){
+    const px=left+x*width,py=ordinate(y);
+    if(index)ctx.lineTo(px,py);else ctx.moveTo(px,py);
+  }
+  ctx.stroke();
+}
+
+export function axisTicks(min:number,max:number,intervals:number,log=false):number[] {
+  if(log){
+    if(!(min>0&&max>min))return [];
+    const first=Math.ceil(Math.log10(min)-1e-12),last=Math.floor(Math.log10(max)+1e-12);
+    return Array.from({length:last-first+1},(_,i)=>10**(first+i));
+  }
+  const ideal=(max-min)/intervals;
+  if(!(ideal>0&&Number.isFinite(ideal)))return [];
+  const magnitude=10**Math.floor(Math.log10(ideal));
+  if(!magnitude)return [];
+  const step=([1,2,5,10].find(n=>n*magnitude>=ideal)??10)*magnitude;
+  const first=Math.ceil(min/step-1e-9),last=Math.floor(max/step+1e-9);
+  return Array.from({length:last-first+1},(_,i)=>(first+i)*step);
+}
+
+export function axisUnit(unit:string|undefined) {
+  switch(unit?.toLowerCase()){
+    case 'frequency':return 'Hz';
+    case 'voltage':return 'V';
+    case 'current':return 'A';
+    case 'time':return 's';
+    case 'notype':return '';
+    default:return unit??'';
+  }
+}
+
+export const fmt=(n:number|undefined,unit='')=>formatEngineering(n,unit,4);
 export function nearest(xs:Float64Array,value:number){
   let best=0;
   for(let i=1;i<xs.length;i++)if(Math.abs(xs[i]!-value)<Math.abs(xs[best]!-value))best=i;
@@ -22,8 +73,16 @@ export function nearest(xs:Float64Array,value:number){
 }
 
 export function engineering(value:number,unit:string) {
-  if (!Number.isFinite(value)) return '—';
+  return formatEngineering(value,unit,unit==='Ω'?4:3);
+}
+
+export function formatEngineering(value:number|undefined,unit:string,precision:number) {
+  if (value===undefined||!Number.isFinite(value)) return '—';
   const prefixes=['f','p','n','µ','m','','k','M','G','T'];
-  const exponent=value && unit && unit!=='1/V' ? Math.max(-5,Math.min(4,Math.floor(Math.log10(Math.abs(value))/3))) : 0;
-  return (Number((value/10**(3*exponent)).toPrecision(unit==='Ω'?4:3))+' '+prefixes[exponent+5]+unit).trim();
+  const prefixable=value!==0&&!['1/V','dB','°'].includes(unit);
+  let exponent=prefixable?Math.floor(Math.log10(Math.abs(value))/3):0;
+  const scaled=()=>Number((value/10**(3*exponent)).toPrecision(precision));
+  if(prefixable&&Math.abs(scaled())>=1000)exponent++;
+  if(exponent < -5 || exponent > 4)return [value.toExponential(precision-1),unit].filter(Boolean).join(' ');
+  return (scaled()+' '+prefixes[exponent+5]+unit).trim();
 }

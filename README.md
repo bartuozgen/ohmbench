@@ -56,4 +56,4 @@ node --test e2e/editor.mjs
 python3 scripts/pdk-smoke.py
 ```
 
-The browser test uses Playwright and an installed Chromium browser. Set `CHROMIUM_PATH` to use a system executable. End-to-end tests start the packaged server in a temporary examples workspace. Assistant tests use a local app-server double. The smoke script needs installed kits under `PDK_ROOT` and prints one Markdown row per bench.
+The browser test uses Playwright's bundled Chromium when available and falls back to installed Google Chrome or Chromium on PATH. Set `CHROMIUM_PATH` to choose a specific executable. End-to-end tests start the packaged server in a temporary examples workspace. Assistant tests use a local app-server double. The smoke script needs installed kits under `PDK_ROOT` and prints one Markdown row per bench.

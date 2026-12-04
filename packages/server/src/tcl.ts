@@ -12,17 +12,20 @@ export class Tcl {
   readonly paths: string[];
   constructor(private root: string, bundled: string, pdk?: string, private shell = 'tclsh', env = process.env) {
     const vars=this.vars;
+    // Make the xschem configuration path available even when no user rc exists.
+    const userConf=path.join(env.HOME || os.homedir(),'.xschem');
     for (const [k,v] of Object.entries(env)) {
       if (v && /^(HOME|PDK|PDK_ROOT|PDKPATH|XSCHEM_\w+|MODELS_\w+|\w+_MODELS)$/.test(k)) vars[k] = v;
     }
     if (pdk) vars.PDK = pdk;
+    vars.USER_CONF_DIR = userConf;
     if (vars.PDK && !/^[\w-]+$/.test(vars.PDK)) throw Error('Invalid PDK name');
     const tech = vars.PDK_ROOT && vars.PDK && path.join(vars.PDK_ROOT, vars.PDK, 'libs.tech/xschem');
     if(tech && fs.existsSync(tech) && !inside(fs.realpathSync(vars.PDK_ROOT!),fs.realpathSync(tech))) throw Error('PDK library outside PDK_ROOT');
     const ref=tech && path.resolve(tech,'../../libs.ref');
-    const cellLibraries=ref && fs.existsSync(ref) ? fs.readdirSync(ref).flatMap(cell=>
+    const cellLibraries=ref && fs.existsSync(ref) && fs.statSync(ref).isDirectory() ? fs.readdirSync(ref).flatMap(cell=>
       ['sym','sch'].map(kind=>path.join(ref,cell,kind,'xschem'))) : [];
-    const roots = [tech,env.HOME && path.join(env.HOME,'.xschem')];
+    const roots = [tech,env.HOME && userConf];
     for (const dir of roots) {
       if(dir && fs.existsSync(path.join(dir,'xschemrc'))) this.rc.push(new Files(dir,[],dir===tech?vars.PDK_ROOT:undefined).read('xschemrc'));
     }
@@ -42,12 +45,15 @@ export class Tcl {
   private evaluate(script:string, collect:boolean,simulator='ngspice'):string {
     const code = [
       'set i [interp create -safe]',
-      'proc safeFile {cmd args} {if {$cmd ni {join dirname exists normalize}} {error "file operation denied"}; file $cmd {*}$args}',
+      'proc safeFile {cmd args} {if {$cmd ni {join dirname exists normalize isdir isdirectory rootname tail}} {error "file operation denied"}; file $cmd {*}$args}',
       'interp alias $i file {} safeFile',
-      `interp eval $i {proc sim_is_ngspice {} {return ${simulator==='ngspice'?1:0}}; proc sim_is_Xyce {} {return ${simulator==='xyce'?1:0}}; proc sim_is_xyce {} {sim_is_Xyce}; proc ev {e} {expr $e}; proc ev7 {e} {format %.7g [expr $e]}}`,
+      `interp eval $i {proc sim_is_ngspice {} {return ${simulator==='ngspice'?1:0}}; proc sim_is_Xyce {} {return ${simulator==='xyce'?1:0}}; proc sim_is_xyce {} {sim_is_Xyce}}`,
+      // Expressions with SPICE engineering suffixes can be evaluated by the simulator.
+      'interp eval $i {proc ev {e} {if {[catch {expr $e} value]} {return "\\{$e\\}"}; return $value}; proc ev7 {e} {if {[catch {expr $e} value]} {return "\\{$e\\}"}; return [format %.7g $value]}}',
       'interp alias $i puts {} apply {{args} {return}}',
       'interp limit $i command -value 50000',
       'interp eval $i {set XSCHEM_LIBRARY_PATH {}; set XSCHEM_SHAREDIR {}; set XSCHEM_START_WINDOW 0; set rcfile {}}',
+      'interp eval $i [list set env(PWD) '+literal(this.root)+']',
       'interp eval $i {rename info original_info; proc info {sub args} {if {$sub eq "script" && ![llength $args]} {return $::rcfile}; uplevel 1 [list original_info $sub {*}$args]}}',
       ...Object.entries(this.vars).flatMap(([k,v]) => ['interp eval $i [list set env('+k+') '+literal(v)+']', 'interp eval $i [list set '+k+' '+literal(v)+']']),
       'set paths {}',

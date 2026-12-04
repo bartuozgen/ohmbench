@@ -1,48 +1,72 @@
-import type { SchDocument, SchRecord, SymbolDef } from './coreAdapter';
+import type { InstanceRecord, SchDocument, SchRecord, SymbolDef, TextRecord } from './coreAdapter';
 import { attrs, substitute } from './attrs';
 import { bounds, orient, distance, overlaps, type Bounds, type Point } from './geometry';
 import { definition,type Library } from './model';
 type Item={record:SchRecord; box:Bounds};
 export const union=(a:Bounds|null,b:Bounds):Bounds=>a?{left:Math.min(a.left,b.left),right:Math.max(a.right,b.right),top:Math.min(a.top,b.top),bottom:Math.max(a.bottom,b.bottom)}:b;
-const symBounds=new WeakMap<SymbolDef,Bounds>();
-function recordBounds(r:SchRecord,lib:Library):Bounds|null {
+const symBounds=new WeakMap<SymbolDef,Bounds|null>();
+const placeholder={left:-12,top:-12,right:12,bottom:12};
+const textSize=(r:TextRecord)=>Math.max(3,40*r.vsize);
+function transformBox(box:Bounds,r:TextRecord|InstanceRecord) {
+  const a=orient({x:box.left,y:box.top},r.rot,r.flip),b=orient({x:box.right,y:box.bottom},r.rot,r.flip);
+  return bounds({x:r.x+a.x,y:r.y+a.y},{x:r.x+b.x,y:r.y+b.y});
+}
+function recordBounds(r:SchRecord):Bounds|null {
   if('x1' in r) return bounds({x:r.x1,y:r.y1},{x:r.x2,y:r.y2});
   if(r.kind==='arc')return {left:r.x-r.r,right:r.x+r.r,top:r.y-r.r,bottom:r.y+r.r};
   if(r.kind==='poly')return r.points.reduce<Bounds|null>((b,[x,y])=>union(b,bounds({x,y},{x,y})),null);
-  if(r.kind==='text'||r.kind==='instance') {
-    let box:Bounds={left:-12,top:-12,right:12,bottom:12};
-    if(r.kind==='instance'){
-      const sym=definition(r,lib);
-      if(sym) {
-        let cached=symBounds.get(sym);
-        if(!cached) {
-          cached=buildScene({records:sym.doc.records.filter(x=>x.kind!=='instance'),trailing:''},lib).box??box;
-          symBounds.set(sym,cached);
-        }
-        box=cached;
-        const fields=sym.doc.records.filter(t=>t.kind==='text'&&t.text.includes('@'));
-        if(fields.length){
-          const props={...sym.template,...attrs(r.props)};
-          for(const t of fields)if(t.kind==='text'){
-            const actual=recordBounds({...t,text:substitute(t.text,props)},lib);
-            if(actual)box=union(box,actual);
-          }
-        }
-      }
-    } else {
-      const lines=r.text.split('\n'),size=Math.max(3,40*r.hsize);
-      box={left:0,top:-size*.25,right:Math.max(...lines.map(l=>l.length),1)*size*.65,bottom:size*1.2*lines.length};
-    }
-    const a=orient({x:box.left,y:box.top},r.rot,r.flip),b=orient({x:box.right,y:box.bottom},r.rot,r.flip);
-    return bounds({x:r.x+a.x,y:r.y+a.y},{x:r.x+b.x,y:r.y+b.y});
+  if(r.kind==='text'){
+    const lines=r.text.split('\n'),size=textSize(r);
+    return transformBox({left:0,top:-size*.25,right:Math.max(...lines.map(l=>l.length),1)*size*.65,bottom:size*1.2*lines.length},r);
   }
   return null;
 }
+const propCache=new WeakMap<InstanceRecord,{sym:SymbolDef;props:Record<string,string>}>();
+function symbolProps(r:InstanceRecord,sym:SymbolDef) {
+  const cached=propCache.get(r);
+  if(cached?.sym===sym)return cached.props;
+  const props={...sym.template,...attrs(r.props),symname:r.symbol.split('/').pop()!.replace(/\.sym$/,'')};
+  propCache.set(r,{sym,props});
+  return props;
+}
+function instanceBounds(r:InstanceRecord,lib:Library) {
+  const sym=definition(r,lib);
+  if(!sym){
+    const box=transformBox({...placeholder,right:Math.max(12,16+r.symbol.length*6.5)},r);
+    return {box,fitBox:box};
+  }
+  if(!symBounds.has(sym)){
+    let geometry:Bounds|null=null;
+    for(const part of sym.doc.records){
+      if(part.kind==='text')continue;
+      const b=recordBounds(part);
+      if(b)geometry=union(geometry,b);
+    }
+    for(const pin of sym.pins)geometry=union(geometry,bounds(pin,pin));
+    symBounds.set(sym,geometry);
+  }
+  let box=symBounds.get(sym)??null,fitBox=box;
+  const props=symbolProps(r,sym);
+  for(const part of sym.doc.records){
+    if(part.kind!=='text')continue;
+    const b=recordBounds({...part,text:substitute(part.text,props)})!;
+    box=union(box,b);
+    if(sym.type!=='netlist_commands'||!/@value\b/.test(part.text))fitBox=union(fitBox,b);
+  }
+  return {box:transformBox(box??placeholder,r),fitBox:transformBox(fitBox??placeholder,r)};
+}
 export function buildScene(doc:SchDocument,lib:Library) {
   const items:Item[]=[];
-  let box:Bounds|null=null;
-  for(const record of doc.records){ const b=recordBounds(record,lib); if(b){items.push({record,box:b});box=union(box,b);} }
-  return {items,box};
+  let box:Bounds|null=null,fitBox:Bounds|null=null;
+  for(const record of doc.records){
+    const b=record.kind==='instance'?instanceBounds(record,lib):{box:recordBounds(record),fitBox:null};
+    if(b.box){
+      items.push({record,box:b.box});
+      box=union(box,b.box);
+      fitBox=union(fitBox,b.fitBox??b.box);
+    }
+  }
+  return {items,box,fitBox};
 }
 export function hitTest(items:Item[],p:Point,tolerance:number) {
   const box={left:p.x-tolerance,right:p.x+tolerance,top:p.y-tolerance,bottom:p.y+tolerance};
@@ -55,21 +79,20 @@ export function hitTest(items:Item[],p:Point,tolerance:number) {
 }
 type Ink={ink:string;wire:string;text:string;mark:string};
 type Ctx=CanvasRenderingContext2D;
-const compiled=new WeakMap<SymbolDef,{drawing:Path2D;pins:Path2D;texts:Extract<SchRecord,{kind:'text'}>[] }>();
+const compiled=new WeakMap<SymbolDef,{drawing:Path2D;pins:Path2D;texts:TextRecord[] }>();
 function primitive(p:Path2D|Ctx,r:SchRecord) {
   if(r.kind==='line'||r.kind==='wire'){p.moveTo(r.x1,r.y1);p.lineTo(r.x2,r.y2);}
   if(r.kind==='box')p.rect(r.x1,r.y1,r.x2-r.x1,r.y2-r.y1);
   if(r.kind==='arc'){const a=-r.start*Math.PI/180;p.moveTo(r.x+r.r*Math.cos(a),r.y+r.r*Math.sin(a));p.arc(r.x,r.y,Math.abs(r.r),a,a-r.sweep*Math.PI/180,r.sweep>0);}
   if(r.kind==='poly')r.points.forEach(([x,y],i)=>i?p.lineTo(x,y):p.moveTo(x,y));
 }
-function label(ctx:Ctx,r:Extract<SchRecord,{kind:'text'}>,props:Record<string,string>,color:string) {
+function label(ctx:Ctx,r:TextRecord,props:Record<string,string>,color:string) {
   ctx.save();ctx.translate(r.x,r.y);ctx.rotate(r.rot*Math.PI/2);ctx.scale(r.flip?-1:1,1);
-  const size=Math.max(3,40*r.vsize);
+  const size=textSize(r);
   ctx.font=size+'px monospace';ctx.fillStyle=color;ctx.textBaseline='top';
   const text=substitute(r.text,props);
   text.split('\n').forEach((l,i)=>ctx.fillText(l,0,i*size*1.2));ctx.restore();
 }
-const propCache=new WeakMap<object,Record<string,string>>();
 export function drawRecord(ctx:Ctx,r:SchRecord,lib:Library,ink:Ink,scale:number) {
   ctx.lineWidth=1.35/scale;ctx.strokeStyle=r.kind==='wire'?ink.wire:ink.ink;
   if(r.kind==='instance'){
@@ -82,9 +105,10 @@ export function drawRecord(ctx:Ctx,r:SchRecord,lib:Library,ink:Ink,scale:number)
         else primitive(sub.kind==='box'&&sub.layer===5?c.pins:c.drawing,sub);
       }compiled.set(sym,c);}
       ctx.stroke(c.drawing);ctx.strokeStyle=ink.mark;ctx.stroke(c.pins);
-      let props=propCache.get(r);
-      if(!props){props={...sym.template,...attrs(r.props),symname:r.symbol.split('/').pop()!.replace(/\.sym$/,'')};propCache.set(r,props);}
-      if(scale>.16) for(const t of c.texts) label(ctx,t,props,ink.text);
+      if(scale>.16&&c.texts.length){
+        const props=symbolProps(r,sym);
+        for(const t of c.texts)label(ctx,t,props,ink.text);
+      }
     } else {
       ctx.setLineDash([3,2]);ctx.strokeRect(-12,-12,24,24);ctx.fillStyle=ink.text;ctx.font='10px monospace';ctx.fillText(r.symbol,16,4);
     }

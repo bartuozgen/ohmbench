@@ -33,7 +33,9 @@ export class Job {
 const numeric = '[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?';
 const measure = new RegExp('^\\s*([\\w.$:-]+)\\s*=\\s*('+numeric+')(?:\\s|$)');
 
-const failure = /^\s*(?:fatal(?: error)?\b|error(?:\s|:)|panic\b|Warning from checkvalid: vector .*not available|.*: no such command|.*simulation(?:\(s\))? aborted|timestep too small|doAnalyses:.*failed|measure\s+.*failed)/i;
+const deckFailure = /^\s*error\b\s*[:,]?\s*(?:(?:could not|can't|cannot) (?:find|open) (?:include|library) file|incomplete (?:or empty )?netlist|unknown subckt|mal\s*formed\b)/i;
+const fatalDiagnostic = /^\s*(?:error\b\s*[:,]?\s*)?(?:fatal|panic)\b/i;
+const runDiagnostic = /^\s*(?:error\b|warning\b|.*: no such command|.*simulation(?:\(s\))? aborted|timestep too small|doAnalyses:.*failed|measure\s+.*failed|.*out of range for sqrt)/i;
 export interface Op {devices:Record<string,Record<string,number>>; nodes:Record<string,number>}
 export class Simulation {
   readonly id = randomUUID();
@@ -59,6 +61,10 @@ export class Simulation {
   }
   async start(deck:string, simulator:'ngspice'|'xyce', initFiles:string[], command?:string, args?:string[],sourceFile?:string) {
     let error: string | undefined;
+    let invalidDeck: string | undefined;
+    let fatal: string | undefined;
+    let diagnostic: string | undefined;
+    let warning: string | undefined;
     let exitCode = 1;
     const reported = new Set<string>();
     try {
@@ -85,33 +91,46 @@ export class Simulation {
       write('input.cir',input);
       const defaultArgs = ng ? ['-b',...hasControl ? [] : ['-r','result.raw'],'input.cir'] : ['-r','result.raw','input.cir'];
       exitCode = await this.job.run(command ?? (ng?'ngspice':'Xyce'),args ?? defaultArgs,this.dir,s=>{
-        this.line(s);
+        const invalid = deckFailure.test(s);
+        const abort = fatalDiagnostic.test(s);
+        const report = runDiagnostic.test(s);
+        const isWarning = /^\s*warning\b/i.test(s);
+        if (invalid) invalidDeck ??= s;
+        if (abort) fatal ??= s;
+        if (report && isWarning) warning ??= s;
+        if (report && !isWarning && !abort) diagnostic ??= s;
+        this.line(!invalid && !abort && report && !isWarning ? 'Warning: '+s.trim() : s);
         const raw=/^\s*(?:binary|ascii) raw file "([^"]+)"\s*$/i.exec(s);
         if(raw) reported.add(path.relative(this.dir,path.resolve(this.dir,raw[1]!)));
-        if (failure.test(s)) error ??= s;
         const m = measure.exec(s);
         if (m) this.measures[m[1]!] = Number(m[2]);
       },env);
-      if (ng && !this.job.stopped && exitCode===0 && !error) {
+      this.raws = [...walk(this.dir,'',true)].filter(n=>
+        (n.toLowerCase().endsWith('.raw') || reported.has(n)) && fs.statSync(path.join(this.dir,n)).size > 0);
+      const producedData = this.raws.length > 0 || Object.keys(this.measures).length > 0;
+      if (invalidDeck) error = invalidDeck;
+      else if (exitCode !== 0) error = diagnostic ?? fatal ?? warning ?? 'Simulator exited with code '+exitCode;
+      else if (fatal) error = fatal;
+      else if (!producedData) error = diagnostic ?? warning ?? 'Simulator produced no data';
+      if (ng && !this.job.stopped && !error) {
         try { await this.operatingPoint(deck,command ?? 'ngspice',env); }
         catch(e) { this.line('Operating point unavailable: '+(e as Error).message); }
       }
     } catch(e) { error = (e as Error).message; }
     if (this.job.stopped) error = 'Cancelled';
-    if (exitCode !== 0) error ??= 'Simulator exited with code '+exitCode;
-    try { this.raws = [...walk(this.dir,'',true)].filter(n=>n.toLowerCase().endsWith('.raw') || reported.has(n)); }
-    catch(e) { error ??= (e as Error).message; }
     this.error = error;
     this.finished = true;
     this.send({type:'sim.done',runId:this.id,exitCode:error ? exitCode || 1 : 0,raws:this.raws,measures:this.measures,error});
   }
   private resolveIncludes(deck:string,sourceFile:string) {
-    return deck.replace(/^([ \t]*\.(?:inc(?:lude)?|lib)\s+)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s]+))([^\n]*)$/gim,
+    return deck.replace(/^([ \t]*\.(?:inc(?:lude)?|lib)[ \t]+)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s]+))([^\n]*)$/gim,
       (line:string,prefix:string,double:string,single:string,bare:string,rest:string)=>{
         const ref=double ?? single ?? bare;
-        if(path.isAbsolute(ref) || (prefix.trim().toLowerCase()==='.lib' && !rest.trim())) return line;
+        if(prefix.trim().toLowerCase()==='.lib' && (!rest.trim() || /^\s+[$;]/.test(rest))) return line;
+        if (path.isAbsolute(ref)) return line;
         const local=path.resolve(path.dirname(sourceFile),ref);
-        const found=fs.existsSync(local)?this.files.readPath(local):this.files.resolve(ref,sourceFile);
+        const found=fs.existsSync(local) && fs.statSync(local).isFile() ? this.files.readPath(local) : this.files.resolve(ref,sourceFile);
+        // ngspice may still find it through the sourcepath that a PDK .spiceinit sets.
         if(!found) return line;
         if(/["\r\n]/.test(found)) throw Error('Invalid SPICE include filename');
         return prefix+'"'+found+'"'+rest;

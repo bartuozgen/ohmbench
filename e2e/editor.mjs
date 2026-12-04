@@ -1,20 +1,54 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {constants} from 'node:fs';
+import {access,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {chromium} from 'playwright';
 import {workspace} from './workspace.mjs';
 
+async function launchBrowser(){
+  if(process.env.CHROMIUM_PATH)return chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try{
+    return await chromium.launch();
+  }catch(error){
+    if(!String(error).includes("Executable doesn't exist"))throw error;
+  }
+  try{
+    return await chromium.launch({channel:'chrome'});
+  }catch(error){
+    if(!String(error).includes('is not found'))throw error;
+    for(const directory of (process.env.PATH??'').split(path.delimiter).filter(Boolean)){
+      for(const name of ['chromium','chromium-browser']){
+        const executablePath=path.join(directory,name);
+        const available=await access(executablePath,constants.X_OK).then(()=>true,()=>false);
+        if(available)return chromium.launch({executablePath});
+      }
+    }
+    throw error;
+  }
+}
+
 test('edit, simulate and review a proposal in both skins', {timeout:90000},async t=>{
   const {url,root}=await workspace(t);
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  const browser=await launchBrowser();
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1440,height:960}});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+new URL(r.url()).pathname);});
+  let releaseAccount;
+  const accountGate=new Promise(resolve=>{releaseAccount=resolve;});
+  await page.route('**/api/assistant/account',async route=>{await accountGate;await route.continue();});
   const visit=page.waitForResponse(r=>r.url().includes('/api/symbol?ref=devices%2Fres.sym')&&r.ok());
   await page.goto(url.href);
+  const account=page.locator('.accountmeta');
+  try{
+    await account.filter({hasText:/^Loading account…$/}).waitFor();
+    assert.equal(await account.filter({hasText:/^Account unavailable$/}).count(),0);
+  }finally{
+    releaseAccount();
+  }
+  await account.filter({hasText:/^test$/}).waitFor();
   await visit;
   const selectedKit=page.waitForResponse(r=>r.url().includes('/api/workspace/pdk')&&r.ok());
   await page.getByLabel('Process design kit').selectOption('test-kit');
@@ -76,6 +110,7 @@ test('edit, simulate and review a proposal in both skins', {timeout:90000},async
   for(const decision of ['Discard','Accept']){
     await page.getByTestId('chat-input').fill('Change R1 to 22k');
     await page.getByTestId('send-message').click();
+    await page.getByTestId('proposal').getByText('1 edit · Compare with B',{exact:true}).waitFor();
     await page.getByTestId('proposal').getByRole('button',{name:decision}).click();
     await prop('R1',decision==='Accept'?'22k':'10k');
   }
@@ -86,4 +121,70 @@ test('edit, simulate and review a proposal in both skins', {timeout:90000},async
   await page.locator('.insp').filter({hasText:/saturation \(est\.\)/}).waitFor();
   assert.match(await page.locator('.insp').innerText(),/µA/);
   assert.deepEqual(errors,[]);
+});
+
+test('plots AC sweeps from both amplifier examples', {timeout:60000},async t=>{
+  const {url}=await workspace(t);
+  const browser=await launchBrowser();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  await page.goto(url.href);
+  for(const [file,signal,gain] of [['two_stage_ota.sch','v(out)','44.39'],['diff_pair_tb.sch','v(left)','9.066']]){
+    await page.getByTitle(file,{exact:true}).click();
+    await page.locator('.vhead .meta').and(page.getByText(file,{exact:true})).waitFor();
+    const raw=page.waitForResponse(r=>/\/api\/simulate\/[^/]+\/raw$/.test(new URL(r.url()).pathname)&&r.ok());
+    await page.getByTestId('simulate').click();
+    const bytes=await (await raw).body();
+    assert.match(bytes.toString('ascii',0,200),/No\. Points:\s*161\b/);
+    await page.getByRole('tab',{name:'Waveforms',exact:true}).click();
+    await page.getByLabel('Add waveform').selectOption(signal);
+    await page.getByRole('group',{name:'Trace legend'}).getByTitle('Remove '+signal).waitFor();
+    await page.locator('.outs button').filter({has:page.getByText('gain',{exact:true})}).getByText(gain,{exact:true}).waitFor();
+  }
+});
+
+test('draws constant traces and a marker for a one-point dataset', {timeout:60000},async t=>{
+  const {url}=await workspace(t);
+  const browser=await launchBrowser();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  const dataset=(name,points)=>`Title: Waveform rendering
+Plotname: ${name}
+Flags: real
+No. Variables: 2
+No. Points: ${points.length}
+Variables:
+0 time time
+1 v(out) voltage
+Values:
+${points.map((x,i)=>i+' '+x+' 0.5').join('\n')}
+`;
+  await page.route('**/api/simulate/*/raw',route=>route.fulfill({
+    contentType:'application/octet-stream',
+    body:dataset('Constant trace',[0,.001,.002])+dataset('Single point',[.001])
+  }));
+  await page.goto(url.href);
+  await page.getByTestId('skin-b').click();
+  await page.getByTestId('simulate').click();
+  const select=page.getByLabel('Waveform dataset');
+  await select.waitFor();
+  for(const [index,single] of [[0,false],[1,true]]){
+    await select.selectOption(String(index));
+    await page.waitForFunction(single=>{
+      const canvas=document.querySelector('[data-testid="waveform-canvas"]');
+      const {width,height}=canvas,scale=width/canvas.clientWidth;
+      const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data;
+      let left=width,right=-1,top=height,bottom=-1;
+      for(let i=0;i<pixels.length;i+=4){
+        const [red,green,blue,alpha]=pixels.subarray(i,i+4);
+        if(green<=red+30||green<=blue+20||alpha===0)continue;
+        const x=i/4%width,y=Math.floor(i/4/width);
+        left=Math.min(left,x);right=Math.max(right,x);
+        top=Math.min(top,y);bottom=Math.max(bottom,y);
+      }
+      const span=(right-left)/scale,thickness=(bottom-top)/scale;
+      if(single)return span>=3&&span<=6&&thickness>=3&&thickness<=6&&left>width/3&&right<width*2/3;
+      return span>width/scale/2&&thickness<=2;
+    },single);
+  }
 });

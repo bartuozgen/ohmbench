@@ -18,3 +18,22 @@ it('passes expanded generator arguments as data and confines the interpreter',()
     expect(()=>symbolSource(files,'denied.tcl()','')).toThrow('generator failed');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+it('accepts the stdout forms of puts without exposing other channels',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'generator-stdout-'));
+  try {
+    const files=new Files(dir);
+    files.save('cell.tcl',[
+      'puts {v {}}',
+      'puts -nonewline {K }',
+      'puts -nonewline stdout {{type=label}}',
+      'puts stdout {}',
+      'puts stderr {generator diagnostic}',
+    ].join('\n'),null);
+    expect(symbolSource(files,'cell.tcl()','')?.text).toBe('v {}\nK {type=label}\n');
+    for(const command of ['puts file1 text','puts -nonewline file1 text','puts stdout extra text']){
+      files.save('cell.tcl',command,undefined);
+      expect(()=>symbolSource(files,'cell.tcl()','')).toThrow('unsupported output channel');
+    }
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});

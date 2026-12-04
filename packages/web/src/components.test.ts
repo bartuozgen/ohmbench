@@ -3,10 +3,19 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {it,expect} from 'vitest';
 import {App} from './App';
 import {opFields} from './components';
+import {Waveform} from './Waveform';
 it('renders the workspace shell before API results arrive',()=>{
   const html=renderToStaticMarkup(createElement(App));
   for(const id of ['workbench','schematic-canvas','waveform-canvas','chat-input','simulate','test-environment-tab','skin-a','skin-b'])expect(html).toContain('data-testid="'+id+'"');
   expect(html).toContain('Workspace unavailable');expect(html).toContain('No measures');expect(html).not.toMatch(/https?:\/\//);
+  expect(html).toContain('Loading account…');expect(html).not.toContain('Account unavailable');
+});
+it('renders the trace name in a separate legend above the waveform axis',()=>{
+  const data={title:'Example',plot:'AC',complex:true,points:1,
+    variables:[{name:'frequency',unit:'frequency'},{name:'v(out)',unit:'voltage'}],
+    real:[Float64Array.of(10),Float64Array.of(1)]};
+  const html=renderToStaticMarkup(createElement(Waveform,{data,names:['v(out)'],setNames:()=>{},skin:'a'}));
+  expect(html).toMatch(/aria-label="Trace legend".*title="Remove v\(out\)".*<canvas/);
 });
 it('derives transistor metrics from measured quantities and represents unavailable values',()=>{
   const fields=Object.fromEntries(opFields({vgs:.9,vth:.6,gm:.002,id:.0002,gds:.000005}).map(f=>[f.key,f.text]));

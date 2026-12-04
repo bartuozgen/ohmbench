@@ -47,6 +47,12 @@ N 740 300 570 300 {}
 C {devices/isource.sym} 570 370 0 0 {name=Itail value=100u}
 N 570 300 570 340 {}
 C {devices/gnd.sym} 570 400 0 0 {name=p15 lab=0}
+C {devices/capa.sym} 400 450 0 0 {name=CL1 value=2p}
+C {devices/lab_pin.sym} 400 420 0 0 {name=p16 lab=left}
+C {devices/gnd.sym} 400 480 0 0 {name=p17 lab=0}
+C {devices/capa.sym} 740 450 0 0 {name=CL2 value=2p}
+C {devices/lab_pin.sym} 740 420 0 0 {name=p18 lab=right}
+C {devices/gnd.sym} 740 480 0 0 {name=p19 lab=0}
 C {devices/code_shown.sym} 940 0 0 0 {name=Analysis value=".model NDEV NMOS (level=1 vto=0.6 kp=100u lambda=0.02)
 .control
 op
@@ -54,8 +60,8 @@ let sat1 = abs(@m1[vds]) - abs(@m1[vdsat])
 print sat1
 let sat2 = abs(@m2[vds]) - abs(@m2[vdsat])
 print sat2
-ac lin 1 10 10
-let gain = mag(v(left)-v(right))
+ac dec 20 10 1G
+let gain = mag(v(left)[0]-v(right)[0])
 print gain
 write diff_pair_tb.raw all
 quit 0

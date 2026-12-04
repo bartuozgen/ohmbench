@@ -15,6 +15,8 @@ The previous measurement was 152/165. Both the reference-device and bundled-devi
 
 The four mismatches are `IHP130_stdcells`, `digitest`, `start_page` and `tran_inv`. Each reaches a missing transistor-level standard-cell subcircuit. The fixture provides standard-cell symbols. The referenced standard-cell schematics are absent. At runtime the search path includes installed cell libraries under the kit's `libs.ref`.
 
+When the optional `fixtures/parity` corpus is present, the server's golden test also compares GF180MCU, IHP SG13CMOS5L, IHP SG13G2 and SKY130A decks. It uses the server's symbol lookup, Tcl configuration and generators with a temporary PDK layout, including the supplied IHP standard-cell schematics. The test prints each kit's result and the first differing line in each mismatched deck.
+
 ## Included examples
 
 All four examples ran locally with ngspice 47. The RC corner is 15.916 kHz. The common-source example sweeps 10 Hz through 1 GHz at 20 points per decade with a 2 pF output load. Its RAW file contains 161 complex samples. M1 carries 95.56 µA at the bias point with 637.1 µS transconductance. The displayed region is an estimate from the measured voltages.
@@ -30,7 +32,7 @@ All four examples ran locally with ngspice 47. The RC corner is 15.916 kHz. The 
 
 The integration host had schematic fixtures and no installed PDK model tree. The earlier measurements used a 40-second window. The `lvnand` reference runs four DC sweeps and contains no write command. The server inserts a RAW write after the final sweep. `sky130_mismatch` requests 1,000 operating points and appends RAW data within its loop. `tran_inv` explicitly writes a transient RAW and requires the installed inverter subcircuit and model library. The decks explain what output to expect. The original Linux failure logs are unavailable, so the cause of each timeout remains unverified.
 
-With installed model trees, run `python3 scripts/pdk-smoke.py` after building. It selects up to eight small schematics containing analyses under each kit's xschem directory, ordered by file size and path, and copies each into a separate temporary workspace. Each row records the input, elapsed time and result. A pass requires a completed run and nonempty RAW data. Selection can differ across PDK releases. Use `--timeout` to distinguish long simulations from simulator errors.
+With installed model trees, run `python3 scripts/pdk-smoke.py` after building. It selects up to eight small schematics containing analyses under each kit's xschem directory, ordered by file size and path, and copies each into a separate temporary workspace. Each row records the input, elapsed time and result. A failed server startup is recorded for that bench, and the run continues. A pass requires a completed run and nonempty RAW data. Selection can differ across PDK releases. Use `--timeout` to bound server startup and distinguish long simulations from simulator errors.
 
 ## Device references
 

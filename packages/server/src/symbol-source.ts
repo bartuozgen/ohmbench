@@ -15,7 +15,20 @@ export function symbolSource(files:Files,ref:string,from:string) {
   const args=(generator[2]??'').trim().split(/\s+/).filter(Boolean);
   const input=[
     'set child [interp create -safe]',
-    'proc emit {args} {if {[llength $args]==1} {puts [lindex $args 0]} elseif {[llength $args]==2 && [lindex $args 0] eq "-nonewline"} {puts -nonewline [lindex $args 1]} else {error "unsupported output channel"}}',
+    `proc emit {args} {
+      set options {}
+      if {[llength $args] > 1 && [lindex $args 0] eq "-nonewline"} {
+        set options {-nonewline}
+        set args [lrange $args 1 end]
+      }
+      set channel stdout
+      if {[llength $args] == 2 && [lindex $args 0] in {stdout stderr}} {
+        set channel [lindex $args 0]
+        set args [lrange $args 1 end]
+      }
+      if {[llength $args] != 1} {error "unsupported output channel"}
+      puts {*}$options $channel [lindex $args 0]
+    }`,
     'interp alias $child puts {} emit',
     'interp limit $child command -value 50000',
     'interp eval $child [list set argv [list '+args.map(literal).join(' ')+']]',

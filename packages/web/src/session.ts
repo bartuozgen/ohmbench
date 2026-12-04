@@ -6,7 +6,7 @@ import type {Message} from './Assistant';
 export interface Run {id:string;path?:string;doc?:SchDocument;done?:boolean;exitCode?:number;error?:string;lines:string[];datasets:WaveDataset[];measures:Record<string,number>;op?:OpData}
 interface Turn {recordIds:Map<string,string>;path:string;base:SchDocument;question:string;answer:string;ops:EditOp[];done:boolean}
 export function useSession(report:(s:string)=>void,changed:(path:string,mtime:number)=>void,remote:(args:string[])=>Promise<string>) {
-  const [workspace,setWorkspace]=useState<Workspace>(),[tools,setTools]=useState<Tool[]>([]),[account,setAccount]=useState<Account>(),[connected,setConnected]=useState(false);
+  const [workspace,setWorkspace]=useState<Workspace>(),[tools,setTools]=useState<Tool[]>([]),[account,setAccount]=useState<Account|null>(),[connected,setConnected]=useState(false);
   const [auth,setAuth]=useState<{authUrl?:string;verificationUrl?:string;userCode?:string}>();
   const [runs,setRuns]=useState<Record<string,Run>>({}),[runIds,setRunIds]=useState<Record<string,string>>({}),[starting,setStarting]=useState(false);
   const [jobs,setJobs]=useState<Record<string,string[]>>({}),[jobId,setJobId]=useState('');
@@ -16,7 +16,16 @@ export function useSession(report:(s:string)=>void,changed:(path:string,mtime:nu
   const fq=(e:unknown)=>report(e instanceof Error?e.message:String(e));
   function patchRun(id:string,modify:(run:Run)=>Partial<Run>){setRuns(all=>{const r=all[id]??{id,lines:[],datasets:[],measures:{}};return {...all,[id]:{...r,...modify(r)}};});}
   async function refreshWorkspace(){setWorkspace(await api<Workspace>('workspace'));}
-  async function refreshAccount(){const res=await api<Account>('assistant/account');setAccount(res);if(res.signedIn)setAuth(undefined);}
+  async function refreshAccount(){
+    try{
+      const res=await api<Account>('assistant/account');
+      setAccount(res);
+      if(res.signedIn)setAuth(undefined);
+    }catch(error){
+      setAccount(previous=>previous??null);
+      throw error;
+    }
+  }
   async function inventory(){await Promise.allSettled([refreshWorkspace().catch(fq),api<Tool[]>('tools').then(setTools).catch(fq),refreshAccount().catch(fq)]);}
   function message(e:Extract<Event,{type:'assistant.done'|'assistant.delta'}>){
     if(!known.current.has(e.turnId)){if(requesting.current){const list=early.current.get(e.turnId)??[];list.push(e);early.current.set(e.turnId,list);}return;}

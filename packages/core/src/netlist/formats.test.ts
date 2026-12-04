@@ -48,3 +48,46 @@ it('applies SPICE controls when expanding hierarchical definitions', () => {
     expect(make('spice_sym_def=".subckt cell\n.ends"')).toContain('.subckt cell\n.ends');
     expect(make('spice_ignore=true')).not.toContain('X1');
 });
+
+it.each([
+    ['fallback', '', 'A SIG'],
+    ['pinlist', 'format="@name @pinlist @symname"', 'A SIG'],
+    ['named', 'format="@name @@SIG @PWR @@A @stem\\\\leaf"', 'SIG PWR A'],
+    ['indexed', 'format="@name @#1:net_name @#0:net_name @symname"', 'SIG A'],
+    ['model attribute', 'format="@name @@SIG @@A @submodel gain=@gain"', 'SIG A'],
+    ['lvs', 'format="@name @pinlist @symname" lvs_format="@name @@SIG @@A @symname"', 'SIG A'],
+])('keeps hierarchical instance and header port order aligned with %s formats', (mode, format, order) => {
+    const pins = '\nB 5 -1 -1 1 1 {name=A}\nB 5 19 -1 21 1 {name=SIG}';
+    const definitions: Record<string, string> = {
+        ...symbols,
+        parent: 'K {type=subcircuit template="name=X1" format="@name @pinlist @symname"}' + pins,
+        leaf: 'K {type=subcircuit template="name=X2 PWR=parent_PWR stem= submodel=leaf gain=2" extra="PWR stem submodel" ' + format + '}' + pins,
+    };
+    const schematic = (prefix: string, cell: string) => parseSch(
+        `C {in} 0 0 0 0 {lab=${prefix}A}\nC {out} 20 0 0 0 {lab=${prefix}SIG}\nC {${cell}} 0 0 0 0 {}`,
+    );
+    const children = new Map([['parent.sch', schematic('parent_', 'leaf')], ['leaf.sch', parseSch('')]]);
+    const result = netlist(schematic('top_', 'parent'),
+        ref => loadSymbol(ref, ref, definitions[ref]!),
+        ref => children.has(ref) ? { path: ref, doc: children.get(ref)! } : null,
+        { ...opts, lvs: mode === 'lvs' });
+    expect(result.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+    const rows = result.text.split('\n').map(line => line.split(' '));
+    for (const [instance, cell, prefix, ports] of [
+        ['X1', 'parent', 'top_', 'A SIG'],
+        ['X2', 'leaf', 'parent_', order],
+    ] as const) {
+        const header = rows.find(([directive, name]) => directive === '.subckt' && name === cell);
+        expect(header?.slice(2).filter(token => !token.includes('='))).toEqual(ports.split(' '));
+        const call = rows.find(([name]) => name === instance);
+        expect(call?.slice(1, call.indexOf(cell)).map(node => node.slice(prefix.length))).toEqual(ports.split(' '));
+    }
+});
+
+it('drops empty multiplier continuations without consuming a following directive', () => {
+    const device = 'K {type=resistor template="name=R1 m=1" format="@name a 0 1k\n+ m=@m"}';
+    const code = 'K {type=netlist_commands format="@value"}';
+    const circuit = parseSch('C {r} 0 0 0 0 {name=R1 m=""}\nC {r} 0 0 0 0 {name=R2}\nC {r} 0 0 0 0 {name=R3 m=2}\nC {code} 0 0 0 0 {value=".include circuit.inc"}');
+    const result = netlist(circuit, opts, ref => loadSymbol(ref, ref, ref === 'r' ? device : code), () => null);
+    expect(result.text).toContain('R1 a 0 1k\nR2 a 0 1k\nR3 a 0 1k\n+ m=2\n.include circuit.inc\n');
+});

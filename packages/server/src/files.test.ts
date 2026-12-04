@@ -70,3 +70,18 @@ it('keeps a workspace rc from granting read access to arbitrary directories',()=
     expect(tcl.paths).toEqual([fs.realpathSync(root)]);
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
+
+it('finds reference cell libraries even when libs.ref also contains a plain file',()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-pdk-ref-'));
+  try {
+    const pdkRoot=path.join(root,'pdks'), kit=path.join(pdkRoot,'test-pdk');
+    const tech=path.join(kit,'libs.tech','xschem'), ref=path.join(kit,'libs.ref');
+    const cells=path.join(ref,'cells','sym','xschem');
+    fs.mkdirSync(tech,{recursive:true});
+    fs.mkdirSync(cells,{recursive:true});
+    fs.writeFileSync(path.join(ref,'.gitignore'),'');
+    const tcl=new Tcl(root,root,'test-pdk','tclsh',{PDK_ROOT:pdkRoot});
+    expect(tcl.paths).toContain(fs.realpathSync(cells));
+    expect(tcl.paths).toContain(fs.realpathSync(tech));
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+});
