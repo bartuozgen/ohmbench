@@ -226,10 +226,12 @@ export class EditScript {
     }
 
     /** Space taken by a device, with room for its name and value. */
-    private body(sym: SymbolDef | null | undefined, place: Pick<InstanceRecord, 'x' | 'y' | 'rot' | 'flip'>): Bounds {
+    private body(sym: SymbolDef | null | undefined, place: Pick<InstanceRecord, 'x' | 'y' | 'rot' | 'flip'> & { props?: string }): Bounds {
+        const properties = { ...sym?.template, ...parseAttrs(place.props ?? '') };
+        const shown = (text: string) => text.replace(/@(\w+)/g, (_, key: string) => properties[key] ?? '####');
         const points: Point[] = [[place.x, place.y]];
         for (const part of sym?.doc.records ?? []) {
-            const b = part.kind === 'text' ? bounds({ ...part, text: '######' }) : bounds(part);
+            const b = part.kind === 'text' ? bounds({ ...part, text: shown(part.text) }) : bounds(part);
             if (b) points.push(...([[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]] as Point[]).map(([x, y]) => transformPoint(x, y, place)));
         }
         const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
