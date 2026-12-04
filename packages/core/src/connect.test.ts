@@ -15,7 +15,13 @@ it('connects a T, overlapping pins, and remote labels but keeps a crossing isola
     expect(c.diagnostics.map(d => d.code)).toEqual(['dangling-wire','dangling-wire','unconnected-pin']);
 });
 it('diagnoses competing labels', () => {
-    expect(connect(parse('N 0 0 10 0 {lab=B}\nC {l} 10 0 0 0 {lab=A}'), resolve).diagnostics[0]?.code).toBe('net-conflict');
+    expect(connect(parse('C {l} 0 0 0 0 {lab=B}\nN 0 0 10 0 {}\nC {l} 10 0 0 0 {lab=A}'), resolve).diagnostics[0]?.code).toBe('net-conflict');
+});
+it('uses the physical component label before cached wire names', () => {
+    const doc = parse('N 0 0 10 0 {lab=stale}\nN 10 0 10 10 {lab=stale}\nC {l} 10 10 0 0 {lab=VDD}\nN 30 0 40 0 {lab=wire_only}');
+    const c = connect(doc, resolve);
+    expect([c.netOfWire('r1'),c.netOfWire('r2'),c.netOfWire('r4')]).toEqual(['VDD','VDD','wire_only']);
+    expect(c.diagnostics.some(d=>d.code==='net-conflict')).toBe(false);
 });
 it('rotates after mirroring, moves selected wire ends once, and restores exact source', () => {
     expect(transformPoint(5, 7, { rot: 3, flip: 1, x: 100, y: 200 })).toEqual([107, 205]);

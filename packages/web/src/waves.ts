@@ -54,6 +54,34 @@ export function axisTicks(min:number,max:number,intervals:number,log=false):numb
   return Array.from({length:last-first+1},(_,i)=>(first+i)*step);
 }
 
+export function horizontalTickLabels(ticks:{x:number;label:string}[],width:number,measure:(label:string)=>number) {
+  const margin=3,gap=8,space=Math.max(0,width-2*margin);
+  if(!ticks.length||!space)return [];
+  const layout=({x,label}:typeof ticks[number],limit=space)=>{
+    const length=Math.min(measure(label),limit);
+    return {label,length,left:Math.max(margin,Math.min(width-margin-length,x-length/2))};
+  };
+  const first=layout(ticks[0]!);
+  if(ticks.length===1)return [first];
+  const last=layout(ticks.at(-1)!);
+  if(first.left+first.length+gap>last.left){
+    // Reserve room for both endpoint labels even on a very narrow plot.
+    const separation=Math.min(gap,space/4);
+    const limit=(space-separation)/2;
+    const left=layout(ticks[0]!,limit),right=layout(ticks.at(-1)!,limit);
+    return [{...left,left:margin},{...right,left:width-margin-right.length}];
+  }
+  const labels=[first];
+  let next=first.left+first.length+gap;
+  for(const tick of ticks.slice(1,-1)){
+    const label=layout(tick);
+    if(label.left<next||label.left+label.length+gap>last.left)continue;
+    labels.push(label);
+    next=label.left+label.length+gap;
+  }
+  return [...labels,last];
+}
+
 export function axisUnit(unit:string|undefined) {
   switch(unit?.toLowerCase()){
     case 'frequency':return 'Hz';

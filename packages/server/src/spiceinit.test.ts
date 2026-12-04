@@ -18,3 +18,23 @@ test.skipIf(spawnSync('ngspice',['--version']).error)('a PDK startup file under 
   expect(events.find(e=>e.type==='sim.done')?.raws.length).toBeGreaterThan(0);
   fs.rmSync(root,{recursive:true,force:true});
 });
+
+test.skipIf(spawnSync('ngspice',['--version']).error)('passes an unresolved include through to the PDK sourcepath',async()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-work-'));
+  const models=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-models-'));
+  try{
+    const init=path.join(root,'kit.spiceinit');
+    const include='.include "passive.inc"';
+    fs.writeFileSync(init,'set sourcepath = ( . '+models+' )\n');
+    fs.writeFileSync(path.join(models,'passive.inc'),'R1 a 0 1k\n');
+    const events: import('./protocol.ts').WsEvent[]=[];
+    const run=new Simulation(new Files(root),event=>events.push(event));
+    await run.start('* sourcepath check\nV1 a 0 1\n'+include+'\n.op\n.end\n','ngspice',[init],
+      undefined,undefined,path.join(root,'source.sch'));
+    expect(fs.readFileSync(path.join(run.dir,'input.cir'),'utf8')).toContain('\n'+include+'\n');
+    expect(events.find(e=>e.type==='sim.done')).toMatchObject({exitCode:0,raws:['result.raw']});
+  }finally{
+    fs.rmSync(root,{recursive:true,force:true});
+    fs.rmSync(models,{recursive:true,force:true});
+  }
+});

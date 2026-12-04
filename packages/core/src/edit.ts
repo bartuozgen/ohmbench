@@ -8,6 +8,22 @@ export interface EditOptions {
     fromPath?: string;
     wireFollow?: boolean;
 }
+export function uniqueInstanceName(name: string, occupied: ReadonlySet<string>, forceRename = false): string {
+    const available = (candidate: string) => expandBus(candidate).every(bit => !occupied.has(bit.toLowerCase()));
+    if (!forceRename && available(name)) return name;
+    if (name.includes(',')) {
+        const used = new Set(occupied);
+        return name.split(',').map(part => {
+            const candidate = uniqueInstanceName(part, used, forceRename);
+            for (const bit of expandBus(candidate)) used.add(bit.toLowerCase());
+            return candidate;
+        }).join(',');
+    }
+    const [, base = name, suffix] = /^(.*?)(?:\d+)?(\[.*\])?$/.exec(name)!;
+    let n = 1;
+    while (!available((base || 'X') + n + (suffix ?? ''))) n++;
+    return (base || 'X') + n + (suffix ?? '');
+}
 export function applyEdits(doc: SchDocument, ops: readonly EditOp[], options: EditOptions = {}) {
     let records = doc.records.slice(), serial = 0;
     const used = new Set(records.map(r => r.id));
@@ -24,14 +40,7 @@ export function applyEdits(doc: SchDocument, ops: readonly EditOp[], options: Ed
                 for (const bit of expandBus(instanceName))
                     occupied.add(bit.toLowerCase());
         }
-        const available = (s: string) => expandBus(s).every(bit => !occupied.has(bit.toLowerCase()));
-        if (available(name))
-            return name;
-        const [, base = name, suffix] = /^(.*?)(?:\d+)?(\[.*\])?$/.exec(name)!;
-        let n = 1;
-        while (!available(base + n + (suffix ?? '')))
-            n++;
-        return base + n + (suffix ?? '');
+        return uniqueInstanceName(name, occupied);
     }
     for (const op of ops) {
         switch (op.op) {

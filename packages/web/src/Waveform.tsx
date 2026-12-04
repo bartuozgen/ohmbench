@@ -1,6 +1,6 @@
 import { useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react';
 import type { WaveDataset } from './coreAdapter';
-import { axisTicks,axisUnit,decimate,drawTrace,fmt,formatEngineering,nearest,paddedRange } from './waves';
+import { axisTicks,axisUnit,decimate,drawTrace,fmt,formatEngineering,horizontalTickLabels,nearest,paddedRange } from './waves';
 export function Waveform({data,names,setNames,skin}:{data?:WaveDataset;names:string[];setNames(n:string[]):void;skin:string}){
   const wrap=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null);
   const [size,setSize]=useState({w:1,h:1}),[range,setRange]=useState<[number,number]|null>(null),[log,setLog]=useState(false),[mode,setMode]=useState('dB');
@@ -59,14 +59,8 @@ export function Waveform({data,names,setNames,skin}:{data?:WaveDataset;names:str
       drawTrace(ctx,points,pad,plotWidth,ordinate);
     });
     ctx.fillStyle=col('t3');ctx.textAlign='left';
-    let labelRight=0;
-    for(const {x,label} of ticks){
-      const width=ctx.measureText(label).width;
-      const start=Math.max(0,Math.min(w-width,x-width/2));
-      if(start<labelRight)continue;
-      ctx.fillText(label,start,h-12);
-      labelRight=start+width+8;
-    }
+    for(const {left,label,length} of horizontalTickLabels(ticks,w,label=>ctx.measureText(label).width))
+      ctx.fillText(label,left,h-12,length);
     cursors.forEach((v,i)=>{
       if(v==null)return;
       const x=pad+(project(v)-left)/span*plotWidth;

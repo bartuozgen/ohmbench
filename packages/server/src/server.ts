@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {randomBytes,timingSafeEqual,randomUUID} from 'node:crypto';
 import {WebSocketServer,WebSocket} from 'ws';
-import {Files,HttpError,inside,walk} from './files.ts';
+import {Files,fileRevision,HttpError,inside,walk} from './files.ts';
 import {Tools,TrustRequired} from './tools.ts';
 import {Assistant} from './assistant.ts';
 import {Simulation} from './jobs.ts';
@@ -107,7 +107,7 @@ export async function serve(o:Options) {
   async function route(req:http.IncomingMessage,u:URL) {
     const key=req.method+' '+u.pathname,q=u.searchParams;
     if(key==='GET /api/workspace') return {root:files.root,files:[...walk(files.root)].sort((a,b)=>Number(b===o.initialFile)-Number(a===o.initialFile)).map(p=>({path:p,kind:/\.sch$/i.test(p)?'sch':/\.sym$/i.test(p)?'sym':'other',mtime:fs.statSync(files.readPath(p)).mtimeMs})),libraryPaths:files.libraries,pdks:pdks(),pdk:o.pdk ?? null,initialFile:o.initialFile};
-    if(key==='GET /api/file') {const f=files.read(string(q.get('path'),'path'));watch(f.path);if(f.path.endsWith('.sch')) current=f.path;return f;}
+    if(key==='GET /api/file') {const f=files.read(string(q.get('path'),'path'));watch(f.path);if(f.path.endsWith('.sch')) current=f.path;return {...f,revision:fileRevision(f.text)};}
     if(key==='GET /api/symbol') {
       const ref=string(q.get('ref'),'ref'), from=q.get('from') ?? '';
       const source=symbolSource(files,ref,from);
@@ -139,7 +139,8 @@ export async function serve(o:Options) {
     const text=b.text===undefined?undefined:string(b.text,'text');
     if(key==='PUT /api/file') {
       if(b.baseMtime!==null && typeof b.baseMtime!=='number') throw new HttpError(400,'Expected baseMtime');
-      const saved=files.save(name(),string(text,'text'),b.baseMtime);watch(files.readPath(name()));return saved;
+      const revision=b.baseRevision===undefined?undefined:string(b.baseRevision,'baseRevision');
+      const saved=files.save(name(),string(text,'text'),b.baseMtime,revision);watch(files.readPath(name()));return saved;
     }
     if(key==='POST /api/netlist') {
       const {doc,...result}=design(files,tcl,name(),text,string(b.format,'format') as NetlistFormat,b.lvs===true);

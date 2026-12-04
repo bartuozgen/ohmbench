@@ -120,7 +120,7 @@ export class Simulation {
     if (this.job.stopped) error = 'Cancelled';
     this.error = error;
     this.finished = true;
-    this.send({type:'sim.done',runId:this.id,exitCode:error ? exitCode || 1 : 0,raws:this.raws,measures:this.measures,error});
+    this.send({type:'sim.done',runId:this.id,exitCode:error ? exitCode || 1 : 0,raws:this.raws,measures:this.measures,error,warning:error?undefined:diagnostic});
   }
   private resolveIncludes(deck:string,sourceFile:string) {
     return deck.replace(/^([ \t]*\.(?:inc(?:lude)?|lib)[ \t]+)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s]+))([^\n]*)$/gim,

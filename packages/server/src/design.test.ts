@@ -33,3 +33,38 @@ it('expands the default user configuration path in Tcl model definitions', () =>
     expect(result.text).toContain(`.subckt model\npre_osdi ${file}\n.ends\n`);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+it('reports an unresolved child symbol at its instance in the source schematic', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ohm-missing-'));
+  try {
+    const files = new Files(root);
+    const tcl = new Tcl(root, root, undefined, 'tclsh', { HOME: root });
+    const result = design(files, tcl, 'test.sch', 'C {tests/missing.sym} 0 0 0 0 {name=X1}', 'spice');
+    expect(result.diagnostics).toEqual([{
+      severity:'error',code:'missing-symbol',message:'Missing symbol tests/missing.sym',
+      recordIds:['r1'],path:files.destination('test.sch'),
+    }]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+it('uses floating division before truncation for every diffusion expression', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ohm-diffusion-'));
+  try {
+    const files = new Files(root);
+    const tcl = new Tcl(root, root, undefined, 'tclsh', { HOME: root });
+    files.save('device.sym', String.raw`K {type=transistor
+format="@name cell W='@W * @nf ' nf=@nf ad=@ad as=@as pd=@pd ps=@ps nrd=@nrd nrs=@nrs"
+template="ad=\\"expr('int((@nf + 1)/2) * @W / @nf * 0.29')\\"
+as=\\"expr('int((@nf + 2)/2) * @W / @nf * 0.29')\\"
+pd=\\"expr('2*int((@nf + 1)/2) * (@W / @nf + 0.29)')\\"
+ps=\\"expr('2*int((@nf + 2)/2) * (@W / @nf + 0.29)')\\"
+nrd=\\"expr('0.29 / @W')\\" nrs=\\"expr('0.29 / @W')\\""}`, null);
+    const result = design(files, tcl, 'test.sch', [
+      'C {device.sym} 0 0 0 0 {name=X1 nf=2 W=1}',
+      'C {device.sym} 20 0 0 0 {name=X2 W=5e-1 nf=2}',
+    ].join('\n'), 'spice');
+    expect(result.diagnostics).toEqual([]);
+    expect(result.text).toContain("X1 cell W='1 * 2 ' nf=2 ad=0.145 as=0.29 pd=1.58 ps=3.16 nrd=0.29 nrs=0.29\n");
+    expect(result.text).toContain("X2 cell W='5e-1 * 2 ' nf=2 ad=0.0725 as=0.145 pd=1.08 ps=2.16 nrd=0.58 nrs=0.58\n");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

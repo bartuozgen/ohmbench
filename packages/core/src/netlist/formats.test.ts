@@ -91,3 +91,12 @@ it('drops empty multiplier continuations without consuming a following directive
     const result = netlist(circuit, opts, ref => loadSymbol(ref, ref, ref === 'r' ? device : code), () => null);
     expect(result.text).toContain('R1 a 0 1k\nR2 a 0 1k\nR3 a 0 1k\n+ m=2\n.include circuit.inc\n');
 });
+
+it('places child end commands before the child .ends and top end commands before .end',()=>{
+  const child=loadSymbol('child.sym','child.sym','K {type=subcircuit format="@name @symname"}');
+  const code=loadSymbol('code.sym','code.sym','K {type=netlist_commands format="@value"}');
+  const r=netlist(parseSch('C {child.sym} 0 0 0 0 {name=X1}\nC {code.sym} 0 0 0 0 {place=end value=".save v(out)"}'),
+    {format:'spice',topName:'top',topPath:'top.sch'},ref=>ref==='child.sym'?child:code,
+    ()=>({path:'child.sch',doc:parseSch('C {code.sym} 0 0 0 0 {place=end only_toplevel=false value=".include child.inc"}')}));
+  expect(r.text).toContain('.subckt child\n.include child.inc\n.ends\n.save v(out)\n.end\n');
+});

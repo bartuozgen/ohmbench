@@ -62,7 +62,8 @@ export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', sy
         p: number;
         id: string;
     }[] = [];
-    const labelNames = new Set(doc.records.flatMap(r => r.kind === 'instance' ? [parseAttrs(r.props).lab] : []));
+    const wireLabels: typeof labels = [];
+    const labelNames = new Set<string>();
     for (const r of doc.records) {
         if (r.kind === 'wire') {
             const a = point(r.x1, r.y1), b = point(r.x2, r.y2);
@@ -71,20 +72,24 @@ export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', sy
             degree[b]!++;
             union(a, b);
             const lab = parseAttrs(r.props).lab;
-            if (lab && !labelNames.has(lab) && !/^#net\d+$/.test(lab))
-                labels.push({ name: lab, p: a, id: r.id });
+            if (lab && !/^#net\d+$/.test(lab))
+                wireLabels.push({ name: lab, p: a, id: r.id });
         }
         else if (r.kind === 'instance') {
             const sym = symbols.get(r.id);
+            const properties = parseAttrs(r.props);
             if (!sym) {
                 diagnostics.push({ severity: 'error', code: 'missing-symbol', message: 'Missing symbol ' + r.symbol, recordIds: [r.id] });
+                // A missing label may have named other segments through its pins.
+                // Its cached wire names cannot establish that connectivity.
+                if (properties.lab) labelNames.add(properties.lab);
                 continue;
             }
-            const properties = parseAttrs(r.props);
             const label = isLabel(sym.type);
             const ignore = ignoreOverrides?.get(r.id) ?? properties.spice_ignore ?? sym.attrs.spice_ignore;
             if (sym.type === 'short' && /^(true|1|yes)$/i.test(ignore ?? '')) continue;
-            const lab = label ? parseAttrs(r.props).lab ?? sym.template.lab : '';
+            const lab = label ? properties.lab ?? sym.template.lab : '';
+            if (lab) labelNames.add(lab);
             const aliases = new Map<string, number>();
             for (const pin of simulationPins(sym)) {
                 const p = point(...transformPoint(pin.x, pin.y, r));
@@ -132,12 +137,20 @@ export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', sy
         }
     }
     const names = new Map<number, string>(), netsByName = new Map<string, Net>(), wireNames = new Map<string, string>(), pinNames = new Map<string, string>();
-    for (const { name, p, id } of labels) {
+    function assignLabel({ name, p, id }: typeof labels[number]) {
         const k = root(p), old = names.get(k);
         if (old && old !== name)
             diagnostics.push({ severity: 'error', code: 'net-conflict', message: 'Conflicting net labels ' + old + ' and ' + name, recordIds: [id] });
         else
             names.set(k, name);
+    }
+    // Wire lab attributes can cache an earlier name. A label symbol on
+    // the connected component provides its current name.
+    labels.forEach(assignLabel);
+    const labeledRoots = new Set(names.keys());
+    for (const label of wireLabels) {
+        if (!labeledRoots.has(root(label.p)) && !labelNames.has(label.name))
+            assignLabel(label);
     }
     const occupied = new Set(Array.from(names.values(), s => s.toLowerCase()));
     let serial = 0;

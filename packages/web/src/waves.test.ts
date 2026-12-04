@@ -1,5 +1,5 @@
 import {it,expect,vi} from 'vitest';
-import {axisTicks,axisUnit,decimate,drawTrace,fmt,nearest,paddedRange} from './waves';
+import {axisTicks,axisUnit,decimate,drawTrace,fmt,horizontalTickLabels,nearest,paddedRange} from './waves';
 it('preserves a narrow transient and limits a million samples to four per pixel',()=>{
   const xs=Float64Array.from({length:1e6},(_,i)=>i),ys=new Float64Array(xs.length);
   ys[543210]=7;ys[543211]=-13;
@@ -48,4 +48,13 @@ it('marks each decade with engineering units and uses round linear ticks',()=>{
 it('formats measures with four significant digits and a missing-value placeholder',()=>{
   expect([fmt(.0000955598),fmt(198753.5124),fmt(44.39412),fmt(undefined)])
     .toEqual(['95.56 µ','198.8 k','44.39','—']);
+});
+
+it('keeps both endpoint tick labels inside when an interior tick would hide the last',()=>{
+  const labels=horizontalTickLabels([
+    {x:0,label:'10 Hz'},{x:69,label:'100 MHz'},{x:110,label:'1 GHz'},
+  ],110,label=>label.length*7);
+  expect(labels.map(label=>label.label)).toEqual(['10 Hz','1 GHz']);
+  expect(labels[0]!.left).toBeGreaterThan(0);
+  expect(labels[1]!.left+labels[1]!.length).toBeLessThan(110);
 });

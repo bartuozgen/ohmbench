@@ -78,7 +78,9 @@ for (const [pdk, minimum, total] of [
           const count = Math.max(expected.length, actual.length);
           for (let i = 0; i < count; i++) {
             if (expected[i] === actual[i]) continue;
-            differences.push(`${deck} line ${i + 1}: expected ${expected[i]} | got ${actual[i]}`);
+            const missing = [...new Set(result.diagnostics.filter(d=>d.code==='missing-symbol').map(d=>d.message))];
+            differences.push(`${deck} line ${i + 1}: expected ${expected[i]} | got ${actual[i]}` +
+              (missing.length ? '\n  ' + missing.join('; ') : ''));
             break;
           }
         } catch (error) {

@@ -85,3 +85,18 @@ it('finds reference cell libraries even when libs.ref also contains a plain file
     expect(tcl.paths).toContain(fs.realpathSync(tech));
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
+
+it('rejects a stale browser revision after an external edit preserves the modification time',()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-revision-'));
+  try{
+    const files=new Files(root), name='design.sch', file=path.join(root,name), date=new Date(100000);
+    const {revision}=files.save(name,'original',null);
+    fs.utimesSync(file,date,date);
+    const {mtime}=files.read(name);
+    fs.writeFileSync(file,'external');
+    fs.utimesSync(file,date,date);
+    expect(files.read(name).mtime).toBe(mtime);
+    expect(()=>files.save(name,'unsaved browser edit',mtime,revision)).toThrow('changed');
+    expect(files.read(name).text).toBe('external');
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});

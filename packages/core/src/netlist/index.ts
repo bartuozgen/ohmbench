@@ -7,6 +7,19 @@ import type { Diagnostic, NetlistOptions, NetlistResult, SchDocument, SchematicR
 const enabled = (s?: string) => /^(1|yes|true|on)$/i.test(s ?? '');
 const basename = (s: string) => s.split('/').at(-1)!.replace(/\.(?:sym|sch)$/, '');
 function tclWord(s: string) { return '"' + s.replace(/[\\"$\[\]]/g, '\\$&') + '"'; }
+function floatingExpression(expression: string) {
+    const calls: boolean[] = [];
+    return expression.replace(/\bint\s*\(|[()]|(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/gi, token => {
+        if (token.endsWith('(')) {
+            const truncation = token !== '(';
+            calls.push(truncation);
+            return truncation ? 'double(int(' : token;
+        }
+        if (token === ')') return calls.pop() ? '))' : token;
+        // Tcl uses integer division when both operands are integers.
+        return /^\d+$/.test(token) ? token.replace(/^0+(?=\d)/, '') + '.0' : token;
+    });
+}
 const defaultSpiceFormat = '@name @pinlist @symname';
 const formatPins = (sym: SymbolDef, format: string) => simulationPins(sym)
     .filter((p, i, all) => !enabled(p.attrs[format + '_ignore']) && all.findIndex(q => q.name === p.name) === i);
@@ -192,7 +205,9 @@ export function netlist(doc: SchDocument, ...args: [
                                 .replace(/(\d+(?:\.\d*)?|\.\d+)(meg|[fpnumkg])\b/gi, (_, n:string, unit:string) => String(Number(n)*factors[unit.toLowerCase()]!));
                             if (opts.evalTcl && /^[\d\s.+*/%(),eE-]*(?:(?:int|abs|sqrt|pow|max|min|ceil|floor)[\d\s.+*/%(),eE-]*)*$/.test(numericExpr)) {
                                 try {
-                                    return opts.evalTcl('format %.15g [expr {' + numericExpr + '}]');
+                                    // Tcl's remainder operator requires integer operands.
+                                    const arithmetic = numericExpr.includes('%') ? numericExpr : floatingExpression(numericExpr);
+                                    return opts.evalTcl('format %.15g [expr {' + arithmetic + '}]');
                                 }
                                 catch { /* Keep parameterized expressions for SPICE. */ }
                             }
@@ -242,7 +257,7 @@ export function netlist(doc: SchDocument, ...args: [
                 if (spice && sym.type === 'probe' && /^\.save\s+(?:v\([^()]+\)\s*)+$/i.test(line)) {
                     line = Array.from(line.matchAll(/v\(\s*([^()]+?)\s*\)/gi), m => m[1]!.trim().split(/\s+/).map(n => '.save v(' + n.toLowerCase() + ')').join('\n')).join('\n');
                 }
-                (a.place === 'header' ? header : a.place === 'end' ? end : sym.type === 'netlist_commands' && !parent ? code : devices).push(line);
+                (a.place === 'header' ? header : a.place === 'end' ? (parent ? code : end) : sym.type === 'netlist_commands' && !parent ? code : devices).push(line);
             }
             if (spice && fmt?.includes('#@name') && names.length > 1) {
                 const rows = devices.splice(deviceStart).map(line => line.split('\n'));

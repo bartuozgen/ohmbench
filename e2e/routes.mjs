@@ -40,7 +40,7 @@ test('packaged server serves assets, saves, detects conflicts and runs ngspice',
   assert.equal(raw.status,200);
   const header=Buffer.from(await raw.arrayBuffer()).subarray(0,1200).toString('latin1');
   assert.match(header,/No. Points:\s*161/);
-  const bad=await (await api('simulate','POST',{path,text:file.text.replace('ac dec 20 10 1G','print v(missing)')})).json();
+  const bad=await (await api('simulate','POST',{path,text:file.text.replace('ac dec 20 10 1G','.include missing.lib')})).json();
   for(const route of ['op','raw']){
     const res=await result(bad.runId,route);
     assert.equal(res.status,422);assert.match((await res.json()).error,/Simulation failed/);

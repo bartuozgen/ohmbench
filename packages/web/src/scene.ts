@@ -86,12 +86,22 @@ function primitive(p:Path2D|Ctx,r:SchRecord) {
   if(r.kind==='arc'){const a=-r.start*Math.PI/180;p.moveTo(r.x+r.r*Math.cos(a),r.y+r.r*Math.sin(a));p.arc(r.x,r.y,Math.abs(r.r),a,a-r.sweep*Math.PI/180,r.sweep>0);}
   if(r.kind==='poly')r.points.forEach(([x,y],i)=>i?p.lineTo(x,y):p.moveTo(x,y));
 }
-function label(ctx:Ctx,r:TextRecord,props:Record<string,string>,color:string) {
+/** How to turn a text inside its own box so that it stays readable after rotation and mirroring. */
+export function readable(r:{rot:number;flip:number},parent={rot:0,flip:0}) {
+  const turn=(p:Point)=>orient(orient(p,r.rot,r.flip),parent.rot,parent.flip);
+  const mirror=Boolean(r.flip)!==Boolean(parent.flip),along=turn({x:mirror?-1:1,y:0});
+  return {mirror,upsideDown:along.x<0};
+}
+function label(ctx:Ctx,r:TextRecord,props:Record<string,string>,color:string,parent?:InstanceRecord) {
   ctx.save();ctx.translate(r.x,r.y);ctx.rotate(r.rot*Math.PI/2);ctx.scale(r.flip?-1:1,1);
   const size=textSize(r);
   ctx.font=size+'px monospace';ctx.fillStyle=color;ctx.textBaseline='top';
-  const text=substitute(r.text,props);
-  text.split('\n').forEach((l,i)=>ctx.fillText(l,0,i*size*1.2));ctx.restore();
+  const lines=substitute(r.text,props).split('\n'),{mirror,upsideDown}=readable(r,parent);
+  const widths=mirror||upsideDown?lines.map(l=>ctx.measureText(l).width):[],width=Math.max(0,...widths);
+  if(mirror){ctx.translate(width,0);ctx.scale(-1,1);}
+  if(upsideDown){ctx.translate(width,size*1.2*lines.length);ctx.rotate(Math.PI);}
+  // Lines stay aligned with the edge that touches the text's anchor.
+  lines.forEach((l,i)=>ctx.fillText(l,mirror!==upsideDown?width-widths[i]!:0,i*size*1.2));ctx.restore();
 }
 export function drawRecord(ctx:Ctx,r:SchRecord,lib:Library,ink:Ink,scale:number) {
   ctx.lineWidth=1.35/scale;ctx.strokeStyle=r.kind==='wire'?ink.wire:ink.ink;
@@ -107,7 +117,7 @@ export function drawRecord(ctx:Ctx,r:SchRecord,lib:Library,ink:Ink,scale:number)
       ctx.stroke(c.drawing);ctx.strokeStyle=ink.mark;ctx.stroke(c.pins);
       if(scale>.16&&c.texts.length){
         const props=symbolProps(r,sym);
-        for(const t of c.texts)label(ctx,t,props,ink.text);
+        for(const t of c.texts)label(ctx,t,props,ink.text,r);
       }
     } else {
       ctx.setLineDash([3,2]);ctx.strokeRect(-12,-12,24,24);ctx.fillStyle=ink.text;ctx.font='10px monospace';ctx.fillText(r.symbol,16,4);

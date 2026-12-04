@@ -27,3 +27,4 @@ dialog{border:1px solid var(--line);border-radius:var(--r);background:var(--pane
 .tbcard .kv input{width:60%;min-width:60px}.cchip input{accent-color:var(--accent)}
 
 .simerror{padding:5px 10px;background:#7e2525;color:white;font-weight:600}
+.simwarn{background:#6b4a00}

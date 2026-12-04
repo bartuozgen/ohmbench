@@ -3,9 +3,9 @@ import type { EditOp, Diagnostic, NetlistFormat } from '@ohmbench/core';
 export interface ApiRoutes {
   'GET /api/workspace': { res: { root: string; files: { path: string; kind: 'sch' | 'sym' | 'other'; mtime: number }[]; libraryPaths: string[]; pdk: string | null; pdks?: string[]; initialFile?: string } };
   'POST /api/workspace/pdk'?: { req: { pdk:string }; res: { pdk:string } };
-  'GET /api/file?path=': { res: { path: string; text: string; mtime: number } };
-  /** 409 when the file changed on disk since baseMtime */
-  'PUT /api/file': { req: { path: string; text: string; baseMtime: number | null }; res: { mtime: number } };
+  'GET /api/file?path=': { res: { path: string; text: string; mtime: number; revision?: string } };
+  /** 409 when the disk timestamp or the supplied content revision differs */
+  'PUT /api/file': { req: { path: string; text: string; baseMtime: number | null; baseRevision?: string }; res: { mtime: number; revision?: string } };
   'GET /api/symbol?ref=&from=': { res: { path: string; text: string } };
   'GET /api/symbols': { res: { library: string; refs: string[] }[] };
   'POST /api/netlist': { req: { path: string; text?: string; format: NetlistFormat; lvs?: boolean }; res: { text: string; file: string; diagnostics: Diagnostic[] } };
@@ -23,7 +23,7 @@ export interface ApiRoutes {
 }
 export type WsEvent =
   | { type: 'sim.log'; runId: string; line: string }
-  | { type: 'sim.done'; runId: string; exitCode: number; raws: string[]; measures: Record<string, number>; error?: string }
+  | { type: 'sim.done'; runId: string; exitCode: number; raws: string[]; measures: Record<string, number>; error?: string; warning?: string }
   | { type: 'tool.log'; jobId: string; line: string }
   | { type: 'tool.done'; jobId: string; exitCode: number; summary: string }
   | { type: 'assistant.delta'; turnId: string; text: string }

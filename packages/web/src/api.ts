@@ -6,7 +6,7 @@ export interface OpData {devices:Record<string,Record<string,number>>;nodes:Reco
 export interface Netlist {text:string;file:string;diagnostics:Diagnostic[]}
 export type Event =
  | {type:'sim.log';runId:string;line:string}
- | {type:'sim.done';runId:string;exitCode:number;raws:string[];measures:Record<string,number>;error?:string}
+ | {type:'sim.done';runId:string;exitCode:number;raws:string[];measures:Record<string,number>;error?:string;warning?:string}
  | {type:'tool.log';jobId:string;line:string}
  | {type:'tool.done';jobId:string;exitCode:number;summary:string}
  | {type:'assistant.delta';turnId:string;text:string}

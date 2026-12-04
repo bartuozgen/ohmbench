@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {constants} from 'node:fs';
-import {access,readFile} from 'node:fs/promises';
+import {access,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {chromium} from 'playwright';
 import {workspace} from './workspace.mjs';
@@ -141,6 +141,62 @@ test('plots AC sweeps from both amplifier examples', {timeout:60000},async t=>{
     await page.getByRole('group',{name:'Trace legend'}).getByTitle('Remove '+signal).waitFor();
     await page.locator('.outs button').filter({has:page.getByText('gain',{exact:true})}).getByText(gain,{exact:true}).waitFor();
   }
+});
+
+test('keeps drafts through history, hierarchy, and competing disk saves', {timeout:60000}, async t=>{
+  const {url,root}=await workspace(t);
+  const top=path.join(root,'rc_lowpass.sch');
+  const original=(await readFile(top,'utf8'))+'\nC {child.sym} 0 0 0 0 {name=X1}\n';
+  await writeFile(top,original);
+  await writeFile(path.join(root,'child.sch'),'v {}\n');
+  await writeFile(path.join(root,'child.sym'),'K {type=subcircuit format="@name @symname"}\n');
+  const browser=await launchBrowser();
+  t.after(()=>browser.close());
+  const first=await browser.newPage(),second=await browser.newPage();
+  await Promise.all([first.goto(url.href),second.goto(url.href)]);
+  const activeFile=(page,name)=>page.locator('.vhead .meta').and(page.getByText(name,{exact:true}));
+  await Promise.all([first,second].map(page=>activeFile(page,'rc_lowpass.sch').waitFor()));
+  async function editResistor(page,value){
+    await page.getByTestId('properties-tab').click();
+    await page.getByLabel('Inspect device').selectOption({label:'R1'});
+    const field=page.getByRole('textbox',{name:'value',exact:true});
+    await field.fill(value);
+    await field.press('Tab');
+  }
+  async function save(page,status){
+    const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/file');
+    await page.getByTestId('save').click();
+    assert.equal((await saved).status(),status);
+  }
+  await editResistor(first,'11k');
+  await first.getByRole('button',{name:/X1.*child/}).click();
+  await activeFile(first,'child.sch').waitFor();
+  await first.getByRole('button',{name:'↑ Parent',exact:true}).click();
+  await activeFile(first,'rc_lowpass.sch').waitFor();
+  await save(first,200);
+  await first.getByTestId('schematic-canvas').focus();
+  await first.keyboard.press('u');
+  await first.waitForFunction(()=>window.__ohmbench.getDoc().records.some(r=>
+    r.kind==='instance'&&r.props.includes('name=R1')&&r.props.includes('value=10k')));
+  assert.match(await readFile(top,'utf8'),/value=11k/);
+  const discard=first.waitForEvent('dialog');
+  const closing=first.getByRole('button',{name:'Close rc_lowpass.sch',exact:true}).click();
+  await (await discard).dismiss();
+  await closing;
+  assert.equal(await first.getByTestId('save').isEnabled(),true);
+
+  await editResistor(second,'12k');
+  await save(second,409);
+  const conflict=second.getByRole('dialog',{name:'File changed on disk'});
+  await conflict.waitFor();
+  const external=(await readFile(top,'utf8')).replace('value=11k','value=13k');
+  await writeFile(top,external);
+  const attempted=second.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/file');
+  await conflict.getByRole('button',{name:'Overwrite'}).click();
+  assert.equal((await attempted).status(),409);
+  assert.equal(await readFile(top,'utf8'),external);
+  await conflict.getByRole('button',{name:'Keep editing'}).click();
+  assert.equal(await second.getByRole('textbox',{name:'value',exact:true}).inputValue(),'12k');
 });
 
 test('draws constant traces and a marker for a one-point dataset', {timeout:60000},async t=>{

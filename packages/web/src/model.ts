@@ -1,4 +1,4 @@
-import { symbolReference, applyOps, type SchDocument, type SchRecord, type InstanceRecord, type SymbolDef, type EditOp } from './coreAdapter';
+import { symbolReference, applyOps, expandBus, uniqueInstanceName, type SchDocument, type SchRecord, type InstanceRecord, type SymbolDef, type EditOp } from './coreAdapter';
 import { attrs, property } from './attrs';
 import { orient, type Point } from './geometry';
 export type Library = ReadonlyMap<string,SymbolDef>;
@@ -31,15 +31,13 @@ export function move(doc:SchDocument,ids:string[],delta:Point,lib:Library):SchDo
   return applyOps(doc,[{op:'move',ids,dx:delta.x,dy:delta.y}],ref=>lib.get(ref)??null,'');
 }
 export function paste(doc:SchDocument,records:SchRecord[],dx=20,dy=20) {
-  const names=new Set(instances(doc).map(r=>nameOf(r).toLowerCase()));
+  const names=new Set(instances(doc).flatMap(r=>expandBus(nameOf(r).toLowerCase())));
   const added=records.map(r=>{
     let next=shift({...r,id:uid()},dx,dy);
-    if(next.kind==='instance') {
-      const base=nameOf(next).replace(/\d+$/,'')||'X';
-      let i=1;
-      while(names.has((base+i).toLowerCase())) i++;
-      names.add((base+i).toLowerCase());
-      next={...next,props:property(next.props,'name',base+i)};
+    if(r.kind==='instance'&&next.kind==='instance') {
+      const name=uniqueInstanceName(nameOf(r),names,true);
+      for(const bit of expandBus(name.toLowerCase())) names.add(bit);
+      next={...next,props:property(next.props,'name',name)};
     }
     return next;
   });

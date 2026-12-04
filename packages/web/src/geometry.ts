@@ -20,7 +20,8 @@ export function fit(b: Bounds | null,w: number,h: number,reservedLeft=42): View 
 }
 
 export function annotationFont(scale:number):number|null {
-  return scale*11<8?null:Math.max(10,scale*11);
+  const size=scale*11;
+  return size<8?null:size;
 }
 
 export function placeLabel(anchor:Bounds,width:number,height:number,extent:Bounds,occupied:Bounds[],gap:number):Bounds|undefined {

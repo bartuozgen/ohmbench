@@ -26,7 +26,7 @@ describe('schematic overlays',()=>{
   const device={left:70,top:50,right:115,bottom:100};
   it('scales operating-point text and places it outside device text, pins and wires',()=>{
     expect(annotationFont(.5)).toBeNull();
-    expect(annotationFont(.8)).toBe(10);
+    expect(annotationFont(.8)).toBeCloseTo(8.8);
     expect(annotationFont(2)).toBe(22);
     const occupied=[device,{left:116,top:58,right:162,bottom:90},{left:32,top:68,right:70,bottom:82}];
     const label=placeLabel(device,44,14,extent,occupied,6)!;

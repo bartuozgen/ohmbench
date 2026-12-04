@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+
+export const fileRevision = (content: string | Buffer) => createHash('sha256').update(content).digest('hex');
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -48,7 +50,7 @@ export class Files {
     fs.mkdirSync(dir, { recursive: true });
     return this.destination(name);
   }
-  save(name: string, text: string, base: number | null | undefined) {
+  save(name: string, text: string, base: number | null | undefined, revision?: string) {
     const file = this.destination(name);
     const parent = fs.openSync(path.dirname(file), fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
     try {
@@ -57,7 +59,22 @@ export class Files {
       const dest = path.join(dir, path.basename(file));
       const stat = fs.lstatSync(dest, { throwIfNoEntry: false });
       if (stat && !stat.isFile()) throw new HttpError(403, 'Regular file required');
-      if (base !== undefined && base !== (stat?.mtimeMs ?? null)) throw new HttpError(409, 'File changed on disk');
+      const check = (current: fs.Stats | undefined) => {
+        if (base !== undefined && base !== (current?.mtimeMs ?? null)) throw new HttpError(409, 'File changed on disk');
+        if (revision === undefined) return;
+        if (current?.isFile()) {
+          try {
+            const currentFd = fs.openSync(dest, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+            try {
+              if (fs.fstatSync(currentFd).isFile() && fileRevision(fs.readFileSync(currentFd)) === revision) return;
+            } finally { fs.closeSync(currentFd); }
+          } catch (error) {
+            if (!['ENOENT', 'ELOOP'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+          }
+        }
+        throw new HttpError(409, 'File changed on disk');
+      };
+      check(stat);
       const temp = path.join(dir, '.ohmbench-' + randomUUID());
       const fd = fs.openSync(temp, 'wx', stat?.mode ?? 0o666);
       try {
@@ -67,12 +84,12 @@ export class Files {
           fs.futimesSync(fd,stat.atime,new Date(Math.ceil(stat.mtimeMs)+1));
         }
         fs.fsyncSync(fd);
-        if (base !== undefined && base !== (fs.lstatSync(dest, { throwIfNoEntry: false })?.mtimeMs ?? null)) throw new HttpError(409, 'File changed on disk');
+        if (base !== undefined || revision !== undefined) check(fs.lstatSync(dest, { throwIfNoEntry: false }));
         if(base===null) {
           try { fs.linkSync(temp,dest); }
           catch(e) { if((e as NodeJS.ErrnoException).code==='EEXIST') throw new HttpError(409,'File changed on disk'); throw e; }
         } else fs.renameSync(temp,dest);
-        return { mtime: fs.fstatSync(fd).mtimeMs };
+        return { mtime: fs.fstatSync(fd).mtimeMs, revision: fileRevision(text) };
       } finally { fs.closeSync(fd); fs.rmSync(temp, { force: true }); }
     } finally { fs.closeSync(parent); }
   }
