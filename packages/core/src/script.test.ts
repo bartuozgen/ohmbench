@@ -91,6 +91,12 @@ group('edit script', () => {
         expect(deck(script.document)).toBe(deck(ota()));
     });
     it('moves with wires attached', () => expect(play('!move M1 -20 10').text).toBe(deck(ota())));
+    it('keeps new devices off the text of a code block', () => {
+        const { doc } = play('!add nmos4 M8(a,b,0,0) near Analysis');
+        const at = (name: string) => doc.records.find(r => r.kind === 'instance' && getAttr(r.props, 'name') === name) as { x: number; y: number; props: string };
+        const code = at('Analysis'), device = at('M8'), lines = getAttr(code.props, 'value')!.split('\n').length;
+        expect(device.x + 40 < code.x || device.x > code.x + 150 || device.y + 40 < code.y || device.y > code.y + lines * 5).toBe(true);
+    });
     it('refuses a move that would short nets', () => {
         for (const name of ['M1', 'M2', 'M3', 'RD1', 'RL', 'CL']) for (const [x, y] of [[60, 30], [-40, 20], [0, -50], [20, 0]]) {
             const script = new EditScript(ota(), resolve, '');
