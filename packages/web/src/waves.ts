@@ -1,3 +1,4 @@
+import type { WaveDataset } from './coreAdapter';
 export function decimate(xs:Float64Array,ys:Float64Array,left:number,right:number,width:number,log=false) {
   const result:{x:number;y:number}[]=[];
   let bucket=-1,first=0,last=0,min=0,max=0;
@@ -113,4 +114,15 @@ export function formatEngineering(value:number|undefined,unit:string,precision:n
   if(prefixable&&Math.abs(scaled())>=1000)exponent++;
   if(exponent < -5 || exponent > 4)return [value.toExponential(precision-1),unit].filter(Boolean).join(' ');
   return (scaled()+' '+prefixes[exponent+5]+unit).trim();
+}
+/** Prefers the output node, then the first node voltage that changes over the sweep. */
+export function initialSignal({variables,real,imag}:Pick<WaveDataset,'variables'|'real'|'imag'>):string|undefined {
+  const magnitude=(v:number,i:number)=>Math.hypot(real[v]![i]!,imag?.[v]?.[i]??0);
+  const varies=(v:number)=>{
+    const start=magnitude(v,0);
+    return real[v]!.some((_,i)=>Math.abs(magnitude(v,i)-start)>1e-6*Math.max(start,1e-9));
+  };
+  const index=variables.findIndex(v=>/^v\(out\)$/i.test(v.name));
+  const voltage=variables.findIndex((v,i)=>i>0&&/^v\(/i.test(v.name)&&varies(i));
+  return variables[index>=0?index:voltage>0?voltage:1]?.name;
 }

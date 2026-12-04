@@ -15,7 +15,7 @@ import {commands,shortcut,type Command} from './commands';
 import {inspectEnvironment} from './environment';
 import {TestEnvironment} from './TestEnvironment';
 import {Waveform} from './Waveform';
-import {fmt} from './waves';
+import {fmt,initialSignal} from './waves';
 import type {Point} from './geometry';
 import type {Mode} from './tools';
 const EMPTY:SchDocument={records:[],trailing:''};
@@ -74,7 +74,7 @@ export function App(){
   useLayoutEffect(()=>{setSelected([]);setNet('');setMarks([]);setOld(false);setSignals([]);setDatasetIndex(0);setTab(requestedView.current);requestedView.current='schematic';},[path]);
   useEffect(()=>{setDatasetIndex(0);setSignals([]);},[run?.id]);
   useEffect(()=>{if(dataset)setDock('Waveforms');},[dataset]);
-  useEffect(()=>{if(dataset){setSignals(old=>{const kept=old.filter(n=>dataset.variables.some(v=>v.name===n));const first=dataset.variables.find(v=>/^v\(out\)$/i.test(v.name))??dataset.variables[1];return kept.length?kept:first?[first.name]:[];});}},[dataset]);
+  useEffect(()=>{if(dataset){setSignals(old=>{const kept=old.filter(n=>dataset.variables.some(v=>v.name===n));const first=initialSignal(dataset);return kept.length?kept:first?[first]:[];});}},[dataset]);
   useEffect(()=>{window.__ohmbench={getDoc:()=>file.file?.doc??null,getSelection:()=>selected.slice(),worldToScreen:(x,y)=>canvas.current!.worldToScreen(typeof x==='number'?{x,y:y??0}:x)};return()=>{delete window.__ohmbench;};},[file.file,selected]);
   function commit(next:SchDocument){if(!path)return;if(proposal||old){report('Finish comparing or resolve the proposal before editing.');return;}file.commit(next);}
   function dialog(m:Modal){setSearch('');setModal(m);setMenu('');setModalError('');}

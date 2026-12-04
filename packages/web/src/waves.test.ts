@@ -1,5 +1,5 @@
 import {it,expect,vi} from 'vitest';
-import {axisTicks,axisUnit,decimate,drawTrace,fmt,horizontalTickLabels,nearest,paddedRange} from './waves';
+import {axisTicks,axisUnit,decimate,drawTrace,fmt,horizontalTickLabels,initialSignal,nearest,paddedRange} from './waves';
 it('preserves a narrow transient and limits a million samples to four per pixel',()=>{
   const xs=Float64Array.from({length:1e6},(_,i)=>i),ys=new Float64Array(xs.length);
   ys[543210]=7;ys[543211]=-13;
@@ -57,4 +57,12 @@ it('keeps both endpoint tick labels inside when an interior tick would hide the 
   expect(labels.map(label=>label.label)).toEqual(['10 Hz','1 GHz']);
   expect(labels[0]!.left).toBeGreaterThan(0);
   expect(labels[1]!.left+labels[1]!.length).toBeLessThan(110);
+});
+
+it('starts with the output node, else a node voltage that changes over the sweep',()=>{
+  const variable=(name:string,index:number)=>({name,index,type:'voltage'});
+  const data=(names:string[],...columns:number[][])=>({variables:names.map(variable),real:columns.map(c=>Float64Array.from(c))});
+  expect(initialSignal(data(['frequency','gain','v(vdd)','v(left)'],[1,2,3],[9,0,0],[5,5,5],[4,3,1]))).toBe('v(left)');
+  expect(initialSignal(data(['time','v(in)','v(out)'],[1,2],[0,1],[2,2]))).toBe('v(out)');
+  expect(initialSignal(data(['time','i(v1)'],[1,2],[0,1]))).toBe('i(v1)');
 });
