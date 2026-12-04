@@ -91,6 +91,13 @@ group('edit script', () => {
         expect(deck(script.document)).toBe(deck(ota()));
     });
     it('moves with wires attached', () => expect(play('!move M1 -20 10').text).toBe(deck(ota())));
+    it('refuses a move that would short nets', () => {
+        for (const name of ['M1', 'M2', 'M3', 'RD1', 'RL', 'CL']) for (const [x, y] of [[60, 30], [-40, 20], [0, -50], [20, 0]]) {
+            const script = new EditScript(ota(), resolve, '');
+            try { script.run('!move ' + name + ' ' + x + ' ' + y); } catch (error) { expect(String(error)).toContain('another net'); }
+            expect(deck(script.document)).toBe(deck(ota()));
+        }
+    });
     it('keeps nothing of a failed command', () => {
         const script = new EditScript(ota(), resolve, '');
         for (const bad of ['!set RX value=1', '!set RD1 value', '!add nosuch X1(a)', '!add res RD1(a,b)', '!add res R7(a,b,c)', '!wire M1.q M2.g', '!net M1 x', '!launch', '!set RD1 value=1k name=RD2'])

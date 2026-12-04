@@ -467,7 +467,9 @@ export class EditScript {
         if (!Number.isFinite(x) || !Number.isFinite(y)) throw Error('Expected !move NAME dx dy');
         const index = this.ops.findIndex(op => op.op === 'add_instance' && op.props.name === name);
         if (index < 0) {
+            const before = this.partition(this.doc);
             this.push({ op: 'move', ids: [device.id], dx: x, dy: y });
+            if (!this.joinsOnly(before, this.doc)) throw Error('There ' + name + ' or its wires would touch another net. Choose another distance');
             return;
         }
         throw Error('Give ' + name + ' its position with @x,y when adding it');
