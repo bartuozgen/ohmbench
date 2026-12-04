@@ -137,6 +137,7 @@ export function Waveform({data,names,setNames,skin}:{data?:WaveDataset;names:str
       drag.current=null;setBox(null);
     }}
     onLostPointerCapture={()=>{drag.current=null;setBox(null);}} onPointerLeave={()=>setHover(null)} onDoubleClick={()=>setRange(null)}/>
+    {strips.length>0&&traces.every(t=>!t.ys.some(y=>Number.isFinite(y)))&&<div className="waveempty">{traces.map(t=>t.name).join(', ')}: zero at every point, so there is nothing to show in dB. Check the operating point.</div>}
     {!strips.length&&<div className="waveempty">{data?'Select a signal or choose a net in the Navigator.':'Run a simulation to inspect waveforms.'}</div>}</div></div>
     {data&&<div className="readout mono">{data.variables[0]?.name} · Cursor {fmt(hoverIndex===undefined?undefined:xs?.[hoverIndex],xUnit)} · A {fmt(cursors[0]??undefined,xUnit)} · B {fmt(cursors[1]??undefined,xUnit)} · Δ {fmt(cursors[0]!=null&&cursors[1]!=null?cursors[1]-cursors[0]:undefined,xUnit)}{traces.map(t=><span key={t.name}> · {t.name} {fmt(hoverIndex===undefined?undefined:t.ys[hoverIndex],t.unit)} Δ {fmt(indexes[0]!=null&&indexes[1]!=null?t.ys[indexes[1]]!-t.ys[indexes[0]]!:undefined,t.unit)}</span>)}</div>}</>;
 }

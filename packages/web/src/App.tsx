@@ -340,7 +340,7 @@ export function App(){
     (leftClosed?'0px 0px':'clamp(145px,'+lw+'px,21vw) 4px')+' minmax(0,1fr) '+(rightClosed?'0px 0px':'4px clamp(235px,'+rw+'px,29vw)')}}>
   <aside className="pane left" aria-label="Design" hidden={!!leftClosed}>
   <div className="navscroll">
-  {sections('Navigator',<>{named.filter(r=>!['ipin','opin','iopin'].includes(definition(r,lib)?.type??'')).map(r=><button key={r.id} aria-current={selected.includes(r.id)} onClick={()=>locate([r.id])} onDoubleClick={()=>showProperties([r.id])}>{nameOf(r)} <span className="v">{cell(r.symbol)}</span></button>)}</>)}
+  {sections('Navigator',<>{named.filter(r=>!['ipin','opin','iopin','label'].includes(definition(r,lib)?.type??'')).map(r=><button key={r.id} aria-current={selected.includes(r.id)} onClick={()=>locate([r.id])} onDoubleClick={()=>showProperties([r.id])}>{nameOf(r)} <span className="v">{cell(r.symbol)}</span></button>)}</>)}
   {sections('Nets',<>{connectivity?.nets.map(n=>{const ids=[...n.wireIds,...new Set(n.pins.map(p=>p.instanceId))];
     return <button key={n.name} aria-current={net===n.name} onClick={()=>{locate(ids);plot(n.name);}} onDoubleClick={()=>showProperties(ids)}>{n.name}</button>;})}</>)}
   {sections('Pins',<>{named.filter(r=>['ipin','opin','iopin'].includes(definition(r,lib)?.type??'')).map(r=><button key={r.id} aria-current={selected.includes(r.id)} onClick={()=>locate([r.id])} onDoubleClick={()=>showProperties([r.id])}>{attrs(r.props).lab??nameOf(r)}</button>)}</>)}
