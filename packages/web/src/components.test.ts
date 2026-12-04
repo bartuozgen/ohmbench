@@ -10,7 +10,7 @@ it('renders the workspace shell before API results arrive',()=>{
 });
 it('derives transistor metrics from measured quantities and represents unavailable values',()=>{
   const fields=Object.fromEntries(opFields({vgs:.9,vth:.6,gm:.002,id:.0002,gds:.000005}).map(f=>[f.key,f.text]));
-  expect(fields.Vov).toBe('0.3 V');expect(fields['gm/Id']).toBe('10 1/V');expect(fields.ro).toBe('200000 Ω');expect(fields.Vds).toBe('—');
+  expect(fields.Vov).toBe('300 mV');expect(fields['gm/Id']).toBe('10 1/V');expect(fields.ro).toBe('200 kΩ');expect(fields.Vds).toBe('—');
   expect(opFields()).toHaveLength(11);
 });
 it('labels an inferred MOS region separately from a reported model region',()=>{
@@ -18,4 +18,16 @@ it('labels an inferred MOS region separately from a reported model region',()=>{
   expect(opFields(point,'nmos4.sym').at(-1)?.text).toBe('saturation (est.)');
   expect(opFields({...point,vds:.1},'nmos4.sym').at(-1)?.text).toBe('linear (est.)');
   expect(opFields(point,'res.sym').at(-1)?.text).toBe('—');
+});
+it('renders measured currents, conductance and resistance with SI prefixes',()=>{
+  const fields=Object.fromEntries(opFields({id:.0000955598,gm:.000637066,gds:.0000018}).map(f=>[f.key,f.text]));
+  expect(fields).toMatchObject({Id:'95.6 µA',gm:'637 µS',gds:'1.8 µS',ro:'555.6 kΩ'});
+});
+it('masks the account identifier in the rendered assistant',async()=>{
+  const {Assistant}=await import('./Assistant');
+  const noop=()=>{};
+  const email=['sample','example.test'].join('@');
+  const html=renderToStaticMarkup(createElement(Assistant,{account:{available:true,signedIn:true,email,plan:null,usedPercent:null,resetsAt:null,error:null},messages:[],pending:false,connected:true,path:'rc.sch',mentions:[],selected:[],marks:0,clearMarks:noop,send:noop,stop:noop,login:noop,refresh:noop,changes:0,accept:noop,discard:noop,stale:false}));
+  expect(html).toContain('s•••@example.test');
+  expect(html).not.toContain(email);
 });

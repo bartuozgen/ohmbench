@@ -1,7 +1,8 @@
 import type { EditOp, Diagnostic, NetlistFormat } from '@ohmbench/core';
 /** HTTP API, JSON, all under /api, every request carries the session token (header x-ohmbench-token). WebSocket at /ws?token=... */
 export interface ApiRoutes {
-  'GET /api/workspace': { res: { root: string; files: { path: string; kind: 'sch' | 'sym' | 'other'; mtime: number }[]; libraryPaths: string[]; pdk: string | null; initialFile?: string } };
+  'GET /api/workspace': { res: { root: string; files: { path: string; kind: 'sch' | 'sym' | 'other'; mtime: number }[]; libraryPaths: string[]; pdk: string | null; pdks?: string[]; initialFile?: string } };
+  'POST /api/workspace/pdk'?: { req: { pdk:string }; res: { pdk:string } };
   'GET /api/file?path=': { res: { path: string; text: string; mtime: number } };
   /** 409 when the file changed on disk since baseMtime */
   'PUT /api/file': { req: { path: string; text: string; baseMtime: number | null }; res: { mtime: number } };

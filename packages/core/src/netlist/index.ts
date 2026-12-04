@@ -45,7 +45,18 @@ export function netlist(doc: SchDocument, ...args: [
     }
     const spice = opts.format === 'spice', format = opts.format;
     function section(doc: SchDocument, path: string, name: string, parent?: SymbolDef, stop = false, context: Record<string, string> = {}) {
-        const symbols = instanceSymbols(doc, resolve, path), conn = connect(doc, resolve, path, symbols);
+        const symbols = instanceSymbols(doc, resolve, path);
+        const ignores = new Map<string,string>();
+        for (const record of doc.records) {
+            if (record.kind !== 'instance') continue;
+            const key=format+'_ignore', symbol=symbols.get(record.id);
+            const value=parseAttrs(record.props)[key] ?? symbol?.template[key] ?? symbol?.attrs[key];
+            if (value?.startsWith('tcleval(')) {
+                try { ignores.set(record.id,evaluate(value)); }
+                catch (error) { diagnostics.push({severity:'warning',code:'ignore-expression',message:String(error),path,recordIds:[record.id]}); }
+            }
+        }
+        const conn = connect(doc, resolve, path, symbols, ignores);
         diagnostics.push(...conn.diagnostics.map(d => ({ ...d, path })));
         const header: string[] = [], devices: string[] = [], code: string[] = [], ports: Port[] = [];
         const options = Object.assign({}, ...doc.records.flatMap(r => r.kind === 'instance' && symbols.get(r.id)?.type === 'netlist_options' ? [parseAttrs(r.props)] : []));
@@ -56,7 +67,8 @@ export function netlist(doc: SchDocument, ...args: [
             if (!sym)
                 continue;
             const inst = parseAttrs(r.props), a = { ...sym.attrs, ...sym.template, ...inst };
-            if (enabled(a[format + '_ignore']) || stop)
+            const ignore=ignores.get(r.id) ?? a[format + '_ignore'];
+            if (enabled(ignore) || ignore === 'short' || stop)
                 continue;
             if (isLabel(sym.type)) {
                 if (sym.type.endsWith('pin') && a.lab)
@@ -68,8 +80,13 @@ export function netlist(doc: SchDocument, ...args: [
             if (parent && enabled(a.only_toplevel))
                 continue;
             const ref = (a.default_schematic || sym.ref).replace(/(?:\.(?:sch|sym))?$/, '.sch');
-            const cell = basename(a.schematic || sym.ref);
-            if (format !== 'tedax' && sym.type === 'subcircuit' && !enabled(a[format + '_primitive'])) {
+            let schematicName = a.schematic;
+            if (schematicName?.startsWith('tcleval(')) {
+                try { schematicName = evaluate(schematicName.replace(/@symname/g, basename(sym.ref))); }
+                catch { schematicName = undefined; }
+            }
+            const cell = basename(schematicName || sym.ref);
+            if (format !== 'tedax' && (sym.type === 'subcircuit' || sym.type === 'tcleval([symtype])') && !enabled(a[format + '_primitive'])) {
                 const base = basename(sym.ref);
                 const lookup = () => schematic(ref, sym.path) ?? (ref.includes('/') ? schematic(ref.slice(ref.lastIndexOf('/') + 1), sym.path) : null);
                 const sub = seen.has(base) && (cell === base || seen.has(cell)) ? null : lookup();
@@ -90,7 +107,7 @@ export function netlist(doc: SchDocument, ...args: [
                 }
                 if (cell !== base && !seen.has(cell)) {
                     seen.add(cell);
-                    const variant = schematic(a.schematic!.replace(/(?:\.sch)?$/, '.sch'), sym.path) ?? sub;
+                    const variant = schematic(schematicName!.replace(/(?:\.sch)?$/, '.sch'), sym.path) ?? sub;
                     if (variant)
                         variants.push({ ...variant, sym, name: cell, stop: enabled(a.spice_stop), context: a });
                 }
@@ -99,6 +116,7 @@ export function netlist(doc: SchDocument, ...args: [
             if (!fmt && format !== 'tedax' && sym.type !== 'subcircuit')
                 continue;
             const names = expandBus(a.name ?? ''), pins = simulationPins(sym).filter((p, i, all) => !enabled(p.attrs[format + '_ignore']) && all.findIndex(q => q.name === p.name) === i);
+            const deviceStart = devices.length;
             for (const [i, instanceName] of names.entries()) {
                 function pinNet(pin: string) {
                     const bits = expandBus((conn.netOfPin(r.id, pin) ?? '').replace(/^#net/, 'net'));
@@ -132,10 +150,15 @@ export function netlist(doc: SchDocument, ...args: [
                         const v = a[key]!;
                         const expr = /^expr\('(.*)'\)$/s.exec(v);
                         if (expr && depth < 5) {
-                            const e = subst(expr[1]!, depth + 1);
-                            if (opts.evalTcl && /^[\d\s.+*/%(),eE-]*(?:(?:int|abs|sqrt|pow|max|min|ceil|floor)[\d\s.+*/%(),eE-]*)*$/.test(e)) {
+                            const e = expr[1]!.replace(/@(\w+)/g, (token, field: string) => inst[field] ?? token);
+                            // The reference expression dialect applies a signed engineering suffix as
+                            // a separate term (1.5e+06u is parsed as 1.5 + 6u).
+                            const factors: Record<string,number> = {f:1e-15,p:1e-12,n:1e-9,u:1e-6,m:1e-3,k:1e3,meg:1e6,g:1e9};
+                            const numericExpr = e.replace(/(\d)e([+-]\d+(?:meg|[fpnumkg]))\b/gi,'$1$2')
+                                .replace(/(\d+(?:\.\d*)?|\.\d+)(meg|[fpnumkg])\b/gi, (_, n:string, unit:string) => String(Number(n)*factors[unit.toLowerCase()]!));
+                            if (opts.evalTcl && /^[\d\s.+*/%(),eE-]*(?:(?:int|abs|sqrt|pow|max|min|ceil|floor)[\d\s.+*/%(),eE-]*)*$/.test(numericExpr)) {
                                 try {
-                                    return opts.evalTcl('format %.15g [expr {' + e + '}]');
+                                    return opts.evalTcl('format %.15g [expr {' + numericExpr + '}]');
                                 }
                                 catch { /* Keep parameterized expressions for SPICE. */ }
                             }
@@ -146,7 +169,7 @@ export function netlist(doc: SchDocument, ...args: [
                 }
                 let line: string;
                 if (fmt)
-                    line = subst(fmt);
+                    line = subst(fmt.replace(/#(\w+)#(?=@name)/g, '$1').replace(/\\+\r?\n/g, ' '));
                 else if (format === 'verilog')
                     line = cell + ' ' + instanceName + ' (' + pins.map(p => '.' + p.name + '(' + pinNet(p.name) + ')').join(', ') + ');';
                 else if (format === 'vhdl')
@@ -183,9 +206,14 @@ export function netlist(doc: SchDocument, ...args: [
                     }
                 }
                 if (spice && sym.type === 'probe' && /^\.save\s+(?:v\([^()]+\)\s*)+$/i.test(line)) {
-                    line = Array.from(line.matchAll(/v\(\s*([^()]+?)\s*\)/gi), m => '.save v(' + m[1]!.toLowerCase() + ')').join('\n');
+                    line = Array.from(line.matchAll(/v\(\s*([^()]+?)\s*\)/gi), m => m[1]!.trim().split(/\s+/).map(n => '.save v(' + n.toLowerCase() + ')').join('\n')).join('\n');
                 }
                 (a.place === 'header' ? header : a.place === 'end' ? end : sym.type === 'netlist_commands' && !parent ? code : devices).push(line);
+            }
+            if (spice && fmt?.includes('#@name') && names.length > 1) {
+                const rows = devices.splice(deviceStart).map(line => line.split('\n'));
+                for (const [index] of (rows[0] ?? []).entries())
+                    for (const row of rows) devices.push(row[index]!);
             }
         }
         const symPorts = parent ? simulationPins(parent).flatMap(p => expandBus(p.name)) : ports.flatMap(p => expandBus(p.label));
@@ -209,5 +237,5 @@ export function netlist(doc: SchDocument, ...args: [
         const sub = i < queue.length ? queue[i++]! : variants[j++]!;
         section(sub.doc, sub.path, sub.name, sub.sym, sub.stop, sub.context);
     }
-    return { text: [...sections, ...models, ...(spice ? [...globals].map(g => '.GLOBAL ' + g) : []), ...end, ...(spice ? ['.end'] : [])].join('\n') + '\n', diagnostics };
+    return { text: [...sections, ...(spice ? [...globals].map(g => '.GLOBAL ' + g) : []), ...models, ...end, ...(spice ? ['.end'] : [])].join('\n') + '\n', diagnostics };
 }

@@ -1,0 +1,14 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type=probe
+template="name=p1"
+format=".save v(@@p) v(@@m)"}
+V {}
+S {}
+E {}
+B 4 8 -14 38 3 {}
+T {ΔV} 10 -12 0 0 0.3 0.3 {}
+L 4 0 -20 8 -5 {}
+L 4 0 20 8 -5 {}
+B 5 -1 -21 1 -19 {name=p dir=in}
+B 5 -1 19 1 21 {name=m dir=in}

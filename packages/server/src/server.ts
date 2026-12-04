@@ -1,3 +1,4 @@
+import {symbolSource} from './symbol-source.ts';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,8 +44,8 @@ export async function serve(o:Options) {
       else if(client.readyState===WebSocket.OPEN) client.send(msg);
     }
   };
-  const tcl=new Tcl(o.root,path.join(o.assets,'symbols'),o.pdk);
-  const files=new Files(o.root,tcl.paths);
+  let tcl=new Tcl(o.root,path.join(o.assets,'symbols'),o.pdk);
+  const files=new Files(o.root,[...tcl.paths],process.env.PDK_ROOT);
   const webRoot=path.join(o.assets,'web');
   const tools=new Tools(files,send),assistant=new Assistant(send);
   const sim=new Map<string,Simulation>();
@@ -64,15 +65,15 @@ export async function serve(o:Options) {
       const simulator=requestedSimulator ?? 'ngspice';
       if(simulator!=='ngspice' && simulator!=='xyce') throw new HttpError(400,'Unknown simulator');
       const {custom,template}=tools.template(simulator,'simulate',confirmHash);
-      const deck=design(files,tcl,name,text,'spice');
+      const deck=design(files,tcl,name,text,'spice',false,simulator);
       if(deck.diagnostics.some(d=>d.severity==='error')) throw new HttpError(422,deck.diagnostics.filter(d=>d.severity==='error').map(d=>d.message).join('\n'));
-      const r=new Simulation(files,notify);
+      const r=new Simulation(files,notify,{PDK:o.pdk});
       const args=custom?tools.expand(template,{dir:r.dir,path:path.join(r.dir,'input.cir')}):undefined;
       const init=[path.join(os.homedir(),'.spiceinit')];
       if(o.pdk && process.env.PDK_ROOT) {
         const pdkDir=path.join(process.env.PDK_ROOT,o.pdk,'libs.tech/ngspice');
         const first=['spiceinit','.spiceinit'].map(n=>path.join(pdkDir,n)).find(p=>fs.existsSync(p));
-        if(first) init.unshift(first);
+        if(first) init.unshift(files.readPath(first));
       }
       sim.set(r.id,r);
       latestRun.set(path.resolve(files.root,name),r);
@@ -98,14 +99,20 @@ export async function serve(o:Options) {
     } catch {client.close(1007);}
   }).on('error',()=>client.terminate()));
   function run(id:unknown) {const r=sim.get(String(id));if(!r) throw new HttpError(404,'Unknown run');return r;}
+  function pdks() {
+    const root=process.env.PDK_ROOT;
+    if(!root || !fs.existsSync(root)) return [];
+    return fs.readdirSync(root).filter(name=>/^[\w-]+$/.test(name) && fs.statSync(path.join(root,name,'libs.tech/xschem'),{throwIfNoEntry:false})?.isDirectory()).sort();
+  }
   async function route(req:http.IncomingMessage,u:URL) {
     const key=req.method+' '+u.pathname,q=u.searchParams;
-    if(key==='GET /api/workspace') return {root:files.root,files:[...walk(files.root)].sort((a,b)=>Number(b===o.initialFile)-Number(a===o.initialFile)).map(p=>({path:p,kind:/\.sch$/i.test(p)?'sch':/\.sym$/i.test(p)?'sym':'other',mtime:fs.statSync(files.readPath(p)).mtimeMs})),libraryPaths:files.libraries,pdk:o.pdk ?? null,initialFile:o.initialFile};
+    if(key==='GET /api/workspace') return {root:files.root,files:[...walk(files.root)].sort((a,b)=>Number(b===o.initialFile)-Number(a===o.initialFile)).map(p=>({path:p,kind:/\.sch$/i.test(p)?'sch':/\.sym$/i.test(p)?'sym':'other',mtime:fs.statSync(files.readPath(p)).mtimeMs})),libraryPaths:files.libraries,pdks:pdks(),pdk:o.pdk ?? null,initialFile:o.initialFile};
     if(key==='GET /api/file') {const f=files.read(string(q.get('path'),'path'));watch(f.path);if(f.path.endsWith('.sch')) current=f.path;return f;}
     if(key==='GET /api/symbol') {
-      const p=files.resolve(string(q.get('ref'),'ref'),q.get('from') ?? '');
-      if(!p) throw new HttpError(404,'Symbol missing');
-      const f=files.read(p);return {path:p,text:f.text};
+      const ref=string(q.get('ref'),'ref'), from=q.get('from') ?? '';
+      const source=symbolSource(files,ref,from);
+      if(!source)throw new HttpError(404,'Symbol missing');
+      return {path:source.path,text:source.text};
     }
     if(key==='GET /api/symbols') return files.libraries.map(library=>({library,refs:[...walk(library)].filter(p=>p.endsWith('.sym'))}));
     if(key==='GET /api/tools') return tools.list();
@@ -113,12 +120,21 @@ export async function serve(o:Options) {
     const result=/^\/api\/simulate\/([^/]+)\/(op|raw|stop)$/.exec(u.pathname);
     if(result) {
       const r=run(result[1]);
-      if(req.method==='GET' && result[2]==='op') return r.op;
+      if(req.method==='GET' && result[2]==='op') {r.requireResult();return r.op;}
       if(req.method==='GET' && result[2]==='raw') return r.raw(q.get('file'));
       if(req.method==='POST' && result[2]==='stop') {r.job.stop();return {ok:true};}
     }
     if(req.method!=='POST' && req.method!=='PUT') throw new HttpError(404,'Unknown endpoint');
     const b=await body(req);
+    if(key==='POST /api/workspace/pdk') {
+      const name=string(b.pdk,'pdk');
+      if(!pdks().includes(name)) throw new HttpError(400,'Unknown PDK');
+      const next=new Tcl(o.root,path.join(o.assets,'symbols'),name);
+      files.libraries.splice(0,files.libraries.length,...next.paths);
+      tcl=next;
+      o.pdk=name;
+      return {pdk:name};
+    }
     const name=()=>string(b.path,'path');
     const text=b.text===undefined?undefined:string(b.text,'text');
     if(key==='PUT /api/file') {

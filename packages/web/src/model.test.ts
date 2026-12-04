@@ -55,3 +55,12 @@ it('preserves mixed drawing selections through a full turn and a double reflecti
   const turned=Array.from({length:4}).reduce<ReturnType<typeof parseSch>>(d=>transformSelection(d,ids,'Rotate'),doc);
   expect(turned.records.map(r=>r.kind==='arc'?((r.start%360)+360)%360:r.raw)).toEqual(doc.records.map(r=>r.kind==='arc'?r.start:r.raw));
 });
+it('keeps every common-source pin on the same net when M1 moves across a tapped wire',()=>{
+  const doc=parseSch(readFileSync('examples/common_source.sch','utf8'));
+  const lib=new Map(instances(doc).map(r=>[r.symbol,loadSymbol(r.symbol,r.symbol,readFileSync('symbols/'+r.symbol,'utf8'))]));
+  const resolve=(ref:string)=>lib.get(ref)??null;
+  const m=instances(doc).find(r=>nameOf(r)==='M1')!;
+  const before=connect(doc,resolve),after=connect(move(doc,[m.id],{x:50,y:0},lib),resolve);
+  for(const net of before.nets) for(const pin of net.pins)
+    expect(after.netOfPin(pin.instanceId,pin.pin)).toBe(net.name);
+});

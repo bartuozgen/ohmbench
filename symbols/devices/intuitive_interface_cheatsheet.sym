@@ -1,0 +1,12 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type=subcircuit
+template="name=x1"
+format="@name @pinlist @symname"}
+V {}
+S {}
+E {}
+T {W   Wire} 0 0 0 0 0.3 0.3 {}
+T {I   Insert} 0 15 0 0 0.3 0.3 {}
+T {F   Fit} 0 30 0 0 0.3 0.3 {}
+T {U   Undo} 0 45 0 0 0.3 0.3 {}

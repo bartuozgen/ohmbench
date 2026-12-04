@@ -1,6 +1,6 @@
 import { parseAttrs } from './attrs.ts';
 import { transformPoint, type Point } from './geometry.ts';
-import { parseSymbol, simulationPins } from './symbol.ts';
+import { parseSymbol, simulationPins, symbolReference } from './symbol.ts';
 import type { Connectivity, Diagnostic, InstanceRecord, Net, SchDocument, SymbolDef, SymbolResolver, WireRecord } from './types.ts';
 export function instanceSymbols(doc: SchDocument, resolve: SymbolResolver, path: string): Map<string, SymbolDef | null> {
     const cache = new Map<string, SymbolDef | null>(), result = new Map<string, SymbolDef | null>();
@@ -11,20 +11,21 @@ export function instanceSymbols(doc: SchDocument, resolve: SymbolResolver, path:
         if (next?.kind === 'embedded')
             result.set(r.id, parseSymbol(r.symbol, path, { records: next.records, trailing: '' }));
         else {
-            if (!cache.has(r.symbol)) {
-                const filename = r.symbol.endsWith('.sym') ? r.symbol : r.symbol + '.sym';
-                let symbol = resolve(r.symbol, path);
-                if (!symbol && filename !== r.symbol) symbol = resolve(filename, path);
+            const ref=symbolReference(r);
+            if (!cache.has(ref)) {
+                const filename = ref.endsWith('.sym') ? ref : ref + '.sym';
+                let symbol = resolve(ref, path);
+                if (!symbol && filename !== ref) symbol = resolve(filename, path);
                 if (!symbol && !filename.includes('/')) symbol = resolve('devices/' + filename, path);
-                cache.set(r.symbol, symbol);
+                cache.set(ref, symbol);
             }
-            result.set(r.id, cache.get(r.symbol)!);
+            result.set(r.id, cache.get(ref)!);
         }
     });
     return result;
 }
 export const isLabel = (type: string) => ['label', 'ipin', 'opin', 'iopin', 'global'].includes(type);
-export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', symbols = instanceSymbols(doc, resolve, path)): Connectivity {
+export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', symbols = instanceSymbols(doc, resolve, path), ignoreOverrides?: ReadonlyMap<string,string>): Connectivity {
     const coords: Point[] = [], parent: number[] = [], locations = new Map<string, number>();
     const degree: number[] = [], diagnostics: Diagnostic[] = [];
     function point(x: number, y: number) {
@@ -61,6 +62,7 @@ export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', sy
         p: number;
         id: string;
     }[] = [];
+    const labelNames = new Set(doc.records.flatMap(r => r.kind === 'instance' ? [parseAttrs(r.props).lab] : []));
     for (const r of doc.records) {
         if (r.kind === 'wire') {
             const a = point(r.x1, r.y1), b = point(r.x2, r.y2);
@@ -69,7 +71,7 @@ export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', sy
             degree[b]!++;
             union(a, b);
             const lab = parseAttrs(r.props).lab;
-            if (lab && !/^#net\d+$/.test(lab))
+            if (lab && !labelNames.has(lab) && !/^#net\d+$/.test(lab))
                 labels.push({ name: lab, p: a, id: r.id });
         }
         else if (r.kind === 'instance') {
@@ -78,16 +80,20 @@ export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', sy
                 diagnostics.push({ severity: 'error', code: 'missing-symbol', message: 'Missing symbol ' + r.symbol, recordIds: [r.id] });
                 continue;
             }
+            const properties = parseAttrs(r.props);
             const label = isLabel(sym.type);
+            const ignore = ignoreOverrides?.get(r.id) ?? properties.spice_ignore ?? sym.attrs.spice_ignore;
+            if (sym.type === 'short' && /^(true|1|yes)$/i.test(ignore ?? '')) continue;
             const lab = label ? parseAttrs(r.props).lab ?? sym.template.lab : '';
             const aliases = new Map<string, number>();
             for (const pin of simulationPins(sym)) {
                 const p = point(...transformPoint(pin.x, pin.y, r));
-                const alias = aliases.get(pin.name);
+                const aliasKey = ignore === 'short' ? '' : pin.name;
+                const alias = aliases.get(aliasKey);
                 if (alias !== undefined)
                     union(alias, p);
                 else
-                    aliases.set(pin.name, p);
+                    aliases.set(aliasKey, p);
                 pins.push({ r, pin: pin.name, p, label });
                 degree[p]!++;
                 if (lab)
@@ -151,8 +157,10 @@ export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', sy
         }
         return n;
     }
-    for (const { r, a } of wires) {
+    for (const { r, a, b } of wires) {
         const n = net(a);
+        if (degree[a] === 1 || degree[b] === 1)
+            diagnostics.push({severity:'warning', code:'dangling-wire', message:'Unconnected wire endpoint on ' + n.name, recordIds:[r.id]});
         wireNames.set(r.id, n.name);
         n.wireIds.push(r.id);
     }
@@ -162,6 +170,19 @@ export function connect(doc: SchDocument, resolve: SymbolResolver, path = '', sy
         n.pins.push({ instanceId: r.id, pin });
         if (!label && degree[p] === 1)
             diagnostics.push({ severity: 'warning', code: 'unconnected-pin', message: r.symbol + ' pin ' + pin + ' is unconnected', recordIds: [r.id] });
+    }
+    const inputs = new Set<string>(), driven = new Set<string>();
+    for (const {r,pin,p,label} of pins) {
+        const sym=symbols.get(r.id)!;
+        if (label && sym.type !== 'ipin' && sym.type !== 'iopin' && sym.type !== 'global') continue;
+        const direction=sym.pins.find(port=>port.name===pin)?.dir;
+        const name=net(p).name;
+        if (!label && direction==='in') inputs.add(name);
+        else driven.add(name);
+    }
+    for (const name of inputs) if (!driven.has(name)) {
+        const n=netsByName.get(name)!;
+        diagnostics.push({severity:'warning',code:'undriven-net',message:'No driver on '+name,recordIds:[...n.wireIds,...n.pins.map(p=>p.instanceId)]});
     }
     return { nets: [...netsByName.values()], netOfPin: (id, p) => pinNames.get(id + '\0' + p), netOfWire: id => wireNames.get(id), junctions: coords.filter((_, i) => degree[i]! >= 3), diagnostics };
 }

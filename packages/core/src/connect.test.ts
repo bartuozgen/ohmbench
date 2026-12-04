@@ -12,7 +12,7 @@ it('connects a T, overlapping pins, and remote labels but keeps a crossing isola
     expect(c.netOfWire('r3')).not.toBe(c.netOfWire('r1'));
     expect(c.netOfPin('r4', 'M')).toBe(c.netOfPin('r5', 'P'));
     expect(c.junctions).toContainEqual([40, 0]);
-    expect(c.diagnostics.map(d => d.code)).toEqual(['unconnected-pin']);
+    expect(c.diagnostics.map(d => d.code)).toEqual(['dangling-wire','dangling-wire','unconnected-pin']);
 });
 it('diagnoses competing labels', () => {
     expect(connect(parse('N 0 0 10 0 {lab=B}\nC {l} 10 0 0 0 {lab=A}'), resolve).diagnostics[0]?.code).toBe('net-conflict');
@@ -47,4 +47,11 @@ it('resolves extensionless legacy references and bare device filenames', () => {
     expect(connectivity.netOfPin('r4', 'M')).toBe(connectivity.netOfPin('r5', 'P'));
     expect(connectivity.diagnostics.some(d => d.code === 'missing-symbol')).toBe(false);
     expect(write(doc)).toBe(source);
+});
+it('unites terminals marked short and disconnects a disabled short',()=>{
+  const pass=parseSymbol('bridge','bridge','K {type=short}\nB 5 -1 -1 1 1 {name=A}\nB 5 19 -1 21 1 {name=A}');
+  const open=connect(parse('C {bridge} 0 0 0 0 {spice_ignore=true}\nN -10 0 0 0 {}\nN 20 0 30 0 {}'),()=>pass);
+  expect(open.netOfWire('r2')).not.toBe(open.netOfWire('r3'));
+  const closed=connect(parse('C {r} 0 0 0 0 {spice_ignore=short}'),resolve);
+  expect(closed.netOfPin('r1','P')).toBe(closed.netOfPin('r1','M'));
 });

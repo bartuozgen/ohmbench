@@ -1,5 +1,5 @@
 import type { EditOp, Diagnostic } from './coreAdapter';
-export interface Workspace {initialFile?:string;root:string;files:{path:string;kind:'sch'|'sym'|'other';mtime:number}[];libraryPaths:string[];pdk:string|null}
+export interface Workspace {pdks?:string[];initialFile?:string;root:string;files:{path:string;kind:'sch'|'sym'|'other';mtime:number}[];libraryPaths:string[];pdk:string|null}
 export interface Account {available:boolean;signedIn:boolean;email:string|null;plan:string|null;usedPercent:number|null;resetsAt:number|null;error:string|null}
 export interface Tool {id:string;label:string;available:boolean;path:string|null;actions:string[]}
 export interface OpData {devices:Record<string,Record<string,number>>;nodes:Record<string,number>}

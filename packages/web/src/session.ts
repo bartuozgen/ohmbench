@@ -3,7 +3,7 @@ import {api,listen,raw,type Account,type Event,type Workspace,type Tool,type OpD
 import {mapEditIds} from './model';
 import {parseRaw,parseSch,writeSch,type SchDocument,type WaveDataset,type EditOp} from './coreAdapter';
 import type {Message} from './Assistant';
-export interface Run {id:string;path?:string;doc?:SchDocument;done?:boolean;exitCode?:number;lines:string[];datasets:WaveDataset[];measures:Record<string,number>;op?:OpData}
+export interface Run {id:string;path?:string;doc?:SchDocument;done?:boolean;exitCode?:number;error?:string;lines:string[];datasets:WaveDataset[];measures:Record<string,number>;op?:OpData}
 interface Turn {recordIds:Map<string,string>;path:string;base:SchDocument;question:string;answer:string;ops:EditOp[];done:boolean}
 export function useSession(report:(s:string)=>void,changed:(path:string,mtime:number)=>void,remote:(args:string[])=>Promise<string>) {
   const [workspace,setWorkspace]=useState<Workspace>(),[tools,setTools]=useState<Tool[]>([]),[account,setAccount]=useState<Account>(),[connected,setConnected]=useState(false);
@@ -28,7 +28,7 @@ export function useSession(report:(s:string)=>void,changed:(path:string,mtime:nu
     if(e.type==='file.changed'){changed(e.path,e.mtime);await refreshWorkspace();}
     if(e.type==='sim.log')patchRun(e.runId,r=>({lines:[...r.lines.slice(-4999),e.line]}));
     if(e.type==='sim.done'){
-      patchRun(e.runId,r=>({done:true,exitCode:e.exitCode,measures:e.measures,lines:[...r.lines,e.error||'Simulation finished with exit code '+e.exitCode]}));
+      patchRun(e.runId,r=>({done:true,exitCode:e.exitCode,error:e.error,measures:e.measures,lines:[...r.lines,e.error||'Simulation finished with exit code '+e.exitCode]}));
       if(e.exitCode===0){const id=encodeURIComponent(e.runId);
         await Promise.allSettled([...(e.raws.length?[raw(e.runId).then(buf=>{const datasets=parseRaw(buf);patchRun(e.runId,()=>({datasets}));}).catch(fq)]:[]),
           api<OpData>('simulate/'+id+'/op').then(op=>patchRun(e.runId,()=>({op}))).catch(fq)]);
@@ -55,6 +55,6 @@ export function useSession(report:(s:string)=>void,changed:(path:string,mtime:nu
     const active=list.filter(([,t])=>t.ops.length).at(-1);
     return {messages,pending:sending||Object.values(turns).some(t=>!t.done),proposal:active?.[1],clear:()=>{if(active)setTurns(all=>({...all,[active[0]]:{...all[active[0]]!,ops:[]}}));}};
   }
-  return {workspace,refreshWorkspace,tools,account,connected,auth,refreshAccount,login:async(method:string)=>setAuth(await api('assistant/login','POST',{method})),runs,runIds,simulate,starting,
+  return {workspace,resetPdk:()=>{setRunIds({});setTurns({});},refreshWorkspace,tools,account,connected,auth,refreshAccount,login:async(method:string)=>setAuth(await api('assistant/login','POST',{method})),runs,runIds,simulate,starting,
     stopRun:(id:string)=>api('simulate/'+encodeURIComponent(id)+'/stop','POST'),jobs,jobId,setJobId,tool,send,chat,stopChat:()=>api('assistant/stop','POST')};
 }

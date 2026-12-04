@@ -23,3 +23,5 @@ Simulators: ngspice, Xyce. Netlists: SPICE, Spectre, Verilog, VHDL, tEDAx. Digit
 - SPICE netlists equal to xschem's after normalising whitespace, comments and line continuations; the pass rate is published, failures listed.
 - Draw, netlist, simulate and plot an RC and a MOS circuit end to end in a real browser on Linux.
 - Assistant: sign in with ChatGPT, ask, see the proposal drawn on the schematic, accept or discard.
+
+The optional workspace response field `pdks` lists installed kits. The optional `POST /api/workspace/pdk` route selects a listed kit for subsequent server work.

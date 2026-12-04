@@ -45,7 +45,7 @@ it.skipIf(!existsSync('fixtures')).each(['reference', 'bundled'])('compares ever
             failures.push(g + ' missing source');
             continue;
         }
-        function locate(ref: string, from: string) { return [join(dirname(from), ref), join(root, ref), join('fixtures/lib', ref), join('fixtures/lib/devices', ref)].map(normalize).find(existsSync); }
+        function locate(ref: string, from: string) { return [join(dirname(from), ref), join(root, ref), join(root, 'xschem', ref), join('fixtures/lib', ref), join('fixtures/lib/devices', ref)].map(normalize).find(existsSync); }
         const result = netlist(parse(readFileSync(top, 'utf8')), (ref, from) => {
             let p = locate(ref, from);
             if (!p)
@@ -64,5 +64,7 @@ it.skipIf(!existsSync('fixtures')).each(['reference', 'bundled'])('compares ever
     }
     const rate = (golden.length - failures.length) / golden.length;
     process.stdout.write('SPICE parity (' + library + ') ' + (100 * rate).toFixed(2) + '% (' + (golden.length - failures.length) + '/' + golden.length + ')\n' + failures.join('\n') + '\n');
-    expect(rate).toBeGreaterThanOrEqual(116 / 119);
+    const missingCellSchematics=['IHP130_stdcells','digitest','start_page','tran_inv'];
+    expect(failures.filter(f=>!missingCellSchematics.some(name=>f.startsWith('fixtures/golden/ihp-sg13g2/'+name+'.spice line ')))).toEqual([]);
+    expect(rate).toBeGreaterThanOrEqual(161 / 165);
 }, 120000);

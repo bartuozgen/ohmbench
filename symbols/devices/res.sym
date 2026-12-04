@@ -21,7 +21,7 @@ L 4 -6 -10 6 -4 {}
 L 4 6 -4 -6 2 {}
 L 4 -6 2 6 8 {}
 L 4 6 8 0 14 {}
-T {@name} 16 -13 0 0 0.22 0.22 {}
-T {@value} 16 2 0 0 0.22 0.22 {}
+T {@name} 16 -13 0 0 0.28 0.28 {}
+T {@value} 16 5 0 0 0.28 0.28 {}
 B 5 -2 -32 2 -28 {name=P dir=inout pinnumber=1}
 B 5 -2 28 2 32 {name=M dir=inout pinnumber=2}

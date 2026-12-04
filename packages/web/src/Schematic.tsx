@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useImperativeHandle, type Ref, type PointerEvent as ReactPointer } from 'react';
 import type { Connectivity, EditOp, InstanceRecord, SchDocument, SchRecord } from './coreAdapter';
+import { engineering } from './waves';
 import { attrs, property } from './attrs';
-import { bounds, fit, overlaps, route, screen, snap, world, zoom, type Point } from './geometry';
+import { bounds, fit, overlaps, route, screen, snap, world, zoom, type Point, type View } from './geometry';
 import { RenderCache } from './renderCache';
 import { buildScene, drawRecord, hitTest } from './scene';
 import { edit, instances, move, nameOf, pins, uid, type Library } from './model';
@@ -13,7 +14,7 @@ interface Props {
   net:string; pickNet(net:string):void; changes:EditOp[]; proposed:boolean; before?:SchDocument;
   op:Record<string,Record<string,number>>; nodes?:Record<string,number>; marks:Point[][]; mark(p:Point[]):void; properties():void;
 }
-type Gesture={type:'box'|'pan'|'move'|'pen';start:Point;screen:Point;last:Point;points:Point[];add:boolean};
+type Gesture={type:'box'|'pan'|'move'|'pen';start:Point;screen:Point;last:Point;view:View;points:Point[];add:boolean};
 export function Schematic(p:Props) {
   const canvas=useRef<HTMLCanvasElement>(null), holder=useRef<HTMLDivElement>(null);
   const [size,setSize]=useState({w:500,h:400}),[view,setView]=useState({x:250,y:200,scale:1});
@@ -31,7 +32,7 @@ export function Schematic(p:Props) {
   useImperativeHandle(p.ref,()=>({choose,fit:fitPage,worldToScreen(pt){const q=screen(view,pt),rect=canvas.current!.getBoundingClientRect();return {x:q.x+rect.left,y:q.y+rect.top};}}));
   useLayoutEffect(()=>{const el=holder.current!;const ob=new ResizeObserver(()=>setSize({w:el.clientWidth,h:el.clientHeight}));ob.observe(el);return ()=>ob.disconnect();},[]);
   useEffect(()=>{if(initial.current!==p.path && holder.current?.clientWidth){initial.current=p.path;autoFit.current=true;setView(fit(scene.box,holder.current.clientWidth,holder.current.clientHeight));choose('select');}},[p.path,scene]);
-  useLayoutEffect(()=>{if(autoFit.current&&holder.current)setView(fit(scene.box,holder.current.clientWidth,holder.current.clientHeight));},[p.lib,p.path]);
+  useLayoutEffect(()=>{if(autoFit.current&&holder.current)setView(fit(scene.box,holder.current.clientWidth,holder.current.clientHeight));},[p.lib,p.path,size.w,size.h]);
   useEffect(()=>{const down=(e:KeyboardEvent)=>{if((e.target as HTMLElement).closest('input,textarea,select,dialog,[contenteditable=true]'))return;
     if(e.code==='Space'&&e.target===canvas.current){space.current=true;e.preventDefault();}if(e.key==='Escape')choose('select');if(e.key==='Tab'&&tool.mode==='wire'&&tool.anchor){e.preventDefault();setVertical(v=>!v);}
   };const up=()=>{space.current=false;};window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',up);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',up);};},[tool.mode,tool.anchor]);
@@ -70,8 +71,8 @@ export function Schematic(p:Props) {
       if(netIds.has(r.id))drawRecord(ctx,r,p.lib,{...ink,wire:color('new')},view.scale);
       if(r.kind==='instance'){
         const op=p.op[nameOf(r).toLowerCase()]??p.op[nameOf(r)];
-        ctx.font='11px monospace';ctx.fillStyle=color('op');
-        if(op?.id!=null)ctx.fillText('Id '+op.id.toPrecision(3)+' A',b.left,b.bottom+16);
+        ctx.font=Math.max(11,12/view.scale)+'px monospace';ctx.fillStyle=color('op');
+        if(op?.id!=null)ctx.fillText('Id '+engineering(op.id,'A'),r.x+30,r.y+29);
         changes.forEach((c,i)=>{if(c.op!=='set_prop')return;
           const old=before.get(nameOf(r))?.[c.key]??'∅',y=b.top-10-i*15;
           const label=c.key+' '+old,width=ctx.measureText(label).width;
@@ -89,7 +90,7 @@ export function Schematic(p:Props) {
       for(const n of p.connectivity.nets){
         const voltage=p.nodes[n.name]??p.nodes[n.name.toLowerCase()];
         const wire=wires.get(n.wireIds[0]??'');
-        if(voltage!=null&&wire)ctx.fillText(Number(voltage.toPrecision(4))+' V',(wire.x1+wire.x2)/2+3,(wire.y1+wire.y2)/2-5);
+        if(voltage!=null&&wire)ctx.fillText(engineering(voltage,'V'),(wire.x1+wire.x2)/2+3,(wire.y1+wire.y2)/2-5);
       }
     }
     const stroke=(pts:Point[],color:string)=>{ctx.strokeStyle=color;ctx.lineWidth=1.8/view.scale;ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();};
@@ -111,7 +112,7 @@ export function Schematic(p:Props) {
     }
     if(tool.mode==='place'&&b)drawRecord(ctx,{kind:'instance',symbol:p.symbol,id:'preview',props:'',rot:0,flip:0,...b},p.lib,ink,view.scale);
   },[drawn,size,view,p.skin,p.selection,p.lib,p.connectivity,p.net,p.changes,p.op,p.nodes,p.marks,p.proposed,before,previousScene,gesture,tool,vertical,p.symbol,keyboardPoint]);
-  function point(e:{clientX:number;clientY:number}){const r=canvas.current!.getBoundingClientRect();return world(view,{x:e.clientX-r.left,y:e.clientY-r.top});}
+  function point(e:{clientX:number;clientY:number}){const r=canvas.current!.getBoundingClientRect();return world(gesture?.type==='move'?gesture.view:view,{x:e.clientX-r.left,y:e.clientY-r.top});}
   function target(q:Point){let best:Point|undefined,d=8/view.scale;for(const pin of allPins){const n=Math.hypot(q.x-pin.x,q.y-pin.y);if(n<=d){d=n;best=pin;}}return {point:best??snap(q),pin:!!best};}
   function perform(fn:()=>void){try{fn();}catch(e){p.error(String(e));}}
   const commitOps=(ops:EditOp[])=>p.commit(edit(p.doc,ops,p.lib,p.path));
@@ -120,7 +121,7 @@ export function Schematic(p:Props) {
     e.currentTarget.focus();e.currentTarget.setPointerCapture(e.pointerId);
     const q=point(e);
     setKeyboardPoint(null);
-    const start=(type:Gesture['type'])=>setGesture({type,start:q,last:q,points:[q],screen:{x:e.clientX,y:e.clientY},add:e.shiftKey});
+    const start=(type:Gesture['type'])=>setGesture({type,view,start:q,last:q,points:[q],screen:{x:e.clientX,y:e.clientY},add:e.shiftKey});
     if(space.current||e.button===1){autoFit.current=false;start('pan');return;}
     activate(q,e.shiftKey,start);
   }
@@ -191,7 +192,7 @@ export function Schematic(p:Props) {
   return <div ref={holder} className="canvas" style={{backgroundPosition:view.x+'px '+view.y+'px',backgroundSize:(view.scale*10*2**Math.max(0,Math.ceil(Math.log2(8/(view.scale*10)))))+'px '+(view.scale*10*2**Math.max(0,Math.ceil(Math.log2(8/(view.scale*10)))))+'px'}}>
     <canvas ref={canvas} tabIndex={0} data-testid="schematic-canvas" aria-label="Schematic editor" className="surface" style={{cursor:tool.mode==='select'?'default':'crosshair'}} onKeyDown={canvasKey} onPointerDown={down} onPointerMove={drag} onPointerUp={release} onPointerCancel={()=>setGesture(null)}
       onDoubleClick={e=>{const q=point(e),r=hitTest(scene.items,q,6/view.scale);if(r?.kind==='instance'){const a=attrs(r.props),key=['value','W','w','lab','name'].find(k=>k in a)??'value';setEntry({r,key,value:a[key]??'',at:q});}}}/>
-    <div className="tools" aria-label="Drawing tools">{([['select','↖','Select'],['wire','⌞','Wire (W)'],['place','⊞','Insert symbol (I)'],['move','✥','Move (M)'],['pen','✎','Markup']] as const).map(([m,icon,title])=><button key={m} aria-label={title} title={title} data-testid={'tool-'+m} aria-pressed={tool.mode===m} onClick={()=>m==='place'?p.insert():choose(m)}>{icon}</button>)}</div>
+    <div className="tools" aria-label="Drawing tools">{([['select','M4 2l4 16 3-6 6-3z','Select (Esc)'],['wire','M3 15h7V5h7 M2 14h2v2H2z M16 4h2v2h-2z','Wire (W)'],['place','M3 10h3l1-4 2 8 2-8 2 8 1-4h3','Insert symbol (I)'],['move','M10 2v16M2 10h16M7 5l3-3 3 3M7 15l3 3 3-3M5 7l-3 3 3 3M15 7l3 3-3 3','Move (M)'],['pen','M3 16l1-5 9-9 4 4-9 9zM11 4l4 4','Markup (P)']] as const).map(([m,icon,title])=><button key={m} aria-label={title} title={title} data-testid={'tool-'+m} aria-pressed={tool.mode===m} onClick={()=>m==='place'?p.insert():choose(m)}><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d={icon}/></svg></button>)}</div>
     {entry&&<form className="inline-edit" style={{left:Math.max(4,Math.min(size.w-180,screen(view,entry.at).x)),top:Math.max(2,Math.min(size.h-64,screen(view,entry.at).y))}} onSubmit={e=>{e.preventDefault();finishEntry();}}><label>{entry.key}<input autoFocus autoComplete="off" value={entry.value} onKeyDown={e=>{if(e.key==='Escape')setEntry(null);}} onChange={e=>setEntry({...entry,value:e.target.value})}/></label></form>}
     {tool.mode!=='select'&&<div className="toolhint">{tool.mode==='wire'?'Wire · click endpoints · Tab turns elbow · Esc finishes':tool.mode+' · Esc cancels'}</div>}
   </div>;

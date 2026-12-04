@@ -13,8 +13,8 @@ export const bounds = (a: Point, b: Point): Bounds => ({ left: Math.min(a.x,b.x)
 export const overlaps = (a: Bounds,b: Bounds) => a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
 export function fit(b: Bounds | null,w: number,h: number): View {
   if (!b) return { x: w/2, y: h/2, scale: 1 };
-  const scale = Math.max(.025, Math.min(4, (w-88)/Math.max(1,b.right-b.left), (h-40)/Math.max(1,b.bottom-b.top)));
-  return { scale, x: w/2+16-(b.left+b.right)*scale/2, y: h/2-(b.top+b.bottom)*scale/2 };
+  const scale = Math.max(.025, Math.min(4, (w-64)/Math.max(1,b.right-b.left), (h-22)/Math.max(1,b.bottom-b.top)));
+  return { scale, x: w/2+21-(b.left+b.right)*scale/2, y: h/2-(b.top+b.bottom)*scale/2 };
 }
 export function orient(p: Point,rot: number,flip: number): Point {
   const x = flip ? -p.x : p.x, y = p.y;

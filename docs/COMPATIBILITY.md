@@ -1,0 +1,78 @@
+# Compatibility
+
+## File and SPICE fixtures
+
+The parser and writer preserved all 1,407 reference schematics and symbols byte for byte in the unedited round-trip test. The server accepts UTF-8 editor files and rejects invalid UTF-8 before opening a text document.
+
+| SPICE reference family | Matching decks | Total |
+|---|---:|---:|
+| Base library | 2 | 2 |
+| SKY130A | 95 | 95 |
+| IHP SG13G2 | 64 | 68 |
+| **All** | **161 (97.58%)** | **165** |
+
+The previous measurement was 152/165. Both the reference-device and bundled-device runs now match 161. The comparison removes whitespace differences, comments, continuation boundaries and machine-specific absolute model includes. It compares generated text. It does not establish electrical equivalence, model availability or successful execution. The golden harness resolves static fixture symbols. The server can also run standalone Tcl symbol generators in a restricted interpreter.
+
+The four mismatches are `IHP130_stdcells`, `digitest`, `start_page` and `tran_inv`. Each reaches a missing transistor-level standard-cell subcircuit. The fixture provides standard-cell symbols. The referenced standard-cell schematics are absent. At runtime the search path includes installed cell libraries under the kit's `libs.ref`.
+
+## Included examples
+
+All four examples ran locally with ngspice 47. The RC corner is 15.916 kHz. The common-source example sweeps 10 Hz through 1 GHz at 20 points per decade with a 2 pF output load. Its RAW file contains 161 complex samples. M1 carries 95.56 µA at the bias point with 637.1 µS transconductance. The displayed region is an estimate from the measured voltages.
+
+## Installed PDK smoke runs
+
+| Kit | Lead's earlier Linux measurement | Post-integration installed-kit run |
+|---|---:|---|
+| gf180mcuD | 8/8 | Unverified |
+| ihp-sg13g2 | 7/8 | Unverified |
+| sky130A | 3/8 | Unverified |
+| ihp-sg13cmos5l | 0/8 | Unverified |
+
+The integration host had schematic fixtures and no installed PDK model tree. The earlier measurements used a 40-second window. The `lvnand` reference runs four DC sweeps and contains no write command. The server inserts a RAW write after the final sweep. `sky130_mismatch` requests 1,000 operating points and appends RAW data within its loop. `tran_inv` explicitly writes a transient RAW and requires the installed inverter subcircuit and model library. The decks explain what output to expect. The original Linux failure logs are unavailable, so the cause of each timeout remains unverified.
+
+With installed model trees, run `python3 scripts/pdk-smoke.py` after building. It selects up to eight small schematics containing analyses under each kit's xschem directory, ordered by file size and path, and copies each into a separate temporary workspace. Each row records the input, elapsed time and result. A pass requires a completed run and nonempty RAW data. Selection can differ across PDK releases. Use `--timeout` to distinguish long simulations from simulator errors.
+
+## Device references
+
+The following device filenames appear in schematic instances under the library and PDK fixtures. Extensionless references are counted with their corresponding symbol filename. All are present in the original bundled library.
+
+- `devices/ammeter.sym`
+- `devices/architecture.sym`
+- `devices/bsource.sym`
+- `devices/bus_tap.sym`
+- `devices/capa-2.sym`
+- `devices/capa.sym`
+- `devices/cccs.sym`
+- `devices/code.sym`
+- `devices/code_shown.sym`
+- `devices/gnd.sym`
+- `devices/ind.sym`
+- `devices/intuitive_interface_cheatsheet.sym`
+- `devices/iopin.sym`
+- `devices/ipin.sym`
+- `devices/isource.sym`
+- `devices/lab_pin.sym`
+- `devices/lab_show.sym`
+- `devices/lab_wire.sym`
+- `devices/launcher.sym`
+- `devices/ngspice_get_expr.sym`
+- `devices/ngspice_get_value.sym`
+- `devices/ngspice_probe.sym`
+- `devices/njfet.sym`
+- `devices/noconn.sym`
+- `devices/opin.sym`
+- `devices/parax_cap.sym`
+- `devices/pjfet.sym`
+- `devices/res.sym`
+- `devices/short.sym`
+- `devices/simulator_commands.sym`
+- `devices/simulator_commands_shown.sym`
+- `devices/spice_probe.sym`
+- `devices/spice_probe_vdiff.sym`
+- `devices/sqwsource.sym`
+- `devices/title.sym`
+- `devices/vcvs.sym`
+- `devices/vdd.sym`
+- `devices/verilog_preprocessor.sym`
+- `devices/vsource.sym`
+- `devices/vsource_arith.sym`

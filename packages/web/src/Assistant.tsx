@@ -8,7 +8,7 @@ export function Assistant(p:Props){
   const [text,set]=useState('');
   const match=/(?:^|\s)@([^\s]*)$/.exec(text);
   return <div className="rpanel"><div className="cset"><div className="accounthead"><b>ChatGPT</b><span className="hint">via Codex</span><div className="spacer"/><button className="btn link" onClick={p.refresh}>Refresh</button></div>
-    <div className="accountmeta">{p.account?.signedIn?[p.account.email,p.account.plan].filter(Boolean).join(' · ')||'Signed in':p.account?.error??(p.account?.available?'Sign in to discuss this schematic.':'Account unavailable')}</div>
+    <div className="accountmeta">{p.account?.signedIn?[p.account.email?.match(/^([^@])[^@]*(@[^@]+)$/)?.slice(1).join('•••'),p.account.plan].filter(Boolean).join(' · ')||'Signed in':p.account?.error??(p.account?.available?'Sign in to discuss this schematic.':'Account unavailable')}</div>
     {p.account?.usedPercent!=null&&<div className="hint">{p.account.usedPercent}% used {p.account.resetsAt!=null&&'· resets '+new Date(p.account.resetsAt*(p.account.resetsAt<1e12?1000:1)).toLocaleString()}</div>}
     {!p.account?.signedIn&&<div className="actions"><button className="btn" disabled={!p.account?.available} onClick={()=>p.login('browser')}>Browser sign-in</button><button className="btn" disabled={!p.account?.available} onClick={()=>p.login('device')}>Device code</button></div>}
     {p.auth&&<div>{p.auth.userCode&&<code>{p.auth.userCode} </code>}{(()=>{const url=p.auth?.verificationUrl??p.auth?.authUrl;return url&&/^https?:\/\//i.test(url)?<a href={url} target="_blank" rel="noreferrer">Continue sign-in ↗</a>:null;})()}</div>}</div>

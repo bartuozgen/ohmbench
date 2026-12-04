@@ -3,7 +3,7 @@ import type { WaveDataset } from './coreAdapter';
 import { decimate,fmt,nearest } from './waves';
 export function Waveform({data,names,setNames,skin}:{data?:WaveDataset;names:string[];setNames(n:string[]):void;skin:string}){
   const wrap=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null);
-  const [size,setSize]=useState({w:1,h:1}),[range,setRange]=useState<[number,number]|null>(null),[log,setLog]=useState(false),[mode,setMode]=useState('Magnitude');
+  const [size,setSize]=useState({w:1,h:1}),[range,setRange]=useState<[number,number]|null>(null),[log,setLog]=useState(false),[mode,setMode]=useState('dB');
   const [cursors,setCursors]=useState<(number|null)[]>([null,null]),[active,setActive]=useState(0);
   const drag=useRef<{x:number;left:number;right:number;moved:boolean}|null>(null);
   useLayoutEffect(()=>{const el=wrap.current!;const ob=new ResizeObserver(()=>setSize({w:el.clientWidth,h:el.clientHeight}));ob.observe(el);return()=>ob.disconnect();},[]);

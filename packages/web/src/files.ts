@@ -20,9 +20,10 @@ export function useFiles(report:(s:string)=>void) {
     }catch(e){if(e instanceof ApiError&&e.status===409)setConflict(key);else throw e;}finally{busy.current.delete(key);}
   }
   async function resolve(action:'reload'|'overwrite'){
-    if(!conflict)return;const key=conflict,data=await read(key),current=get(key);if(!current)return;
+    if(!conflict)return;const key=conflict, current=get(key);if(!current)return;
+    const data=await read(key);if(get(key)!==current)return;
     if(action==='overwrite')await save(key,data.mtime);
-    else{const doc=parseSch(data.text);put({...current,doc,saved:doc,mtime:data.mtime,past:[...current.past,current.doc],future:[]});setConflict(null);}
+    else{const doc=parseSch(data.text);put({...current,doc,saved:doc,mtime:data.mtime,past:[],future:[]});setConflict(null);}
   }
   function close(key:string){const f=get(key);if(!f||busy.current.has(key))return;if(f.doc!==f.saved&&!confirm('Discard unsaved changes to '+key+'?'))return;
     ++intent.current;state.current=state.current.filter(x=>x.path!==key);setFiles(state.current);if(key===path)select(state.current.at(-1)?.path??'');}

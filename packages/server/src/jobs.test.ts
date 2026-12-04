@@ -43,3 +43,21 @@ it('cancels a simulator process group and reports cancellation',async()=>{
     expect(events.at(-1)).toMatchObject({type:'sim.done',error:'Cancelled',exitCode:1});
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
+it.skipIf(!available)('collects an explicitly named binary RAW without a raw extension',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-custom-raw-'));
+  try {
+    const run=new Simulation(new Files(dir),()=>{});
+    await run.start(circuit+'.control\nop\nwrite bias.dat\nquit\n.endc\n.end\n','ngspice',[]);
+    expect(run.raws).toEqual(['bias.dat']);
+    expect(run.raw().subarray(0,6).toString()).toBe('Title:');
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+it.skipIf(!available)('writes the last DC sweep of a control-only deck with no write or quit',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-dc-'));
+  try{
+    const run=new Simulation(new Files(dir),()=>{});
+    await run.start('Sweep\nV1 a 0 1\nR1 a 0 1k\n.control\ndc V1 0 1 .1\nreset\ndc V1 0 2 .1\n.endc\n.end\n','ngspice',[]);
+    expect(run.error).toBeUndefined();
+    expect(run.raw().subarray(0,512).toString('latin1')).toMatch(/No\. Points:\s*21/);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

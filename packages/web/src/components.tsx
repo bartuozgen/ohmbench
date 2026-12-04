@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {type Library} from './model';
 import {buildScene,drawRecord} from './scene';
 import {fit} from './geometry';
-import {fmt} from './waves';
+import {engineering} from './waves';
 export function Dialog({title,close,children}:{title:string;close():void;children:ReactNode}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const el=ref.current!;el.showModal();return()=>el.close();},[]);
@@ -30,7 +30,7 @@ export function usePreference<T extends string|number>(key:string,fallback:T) {
 }
 export function opFields(data:Record<string,number>={},symbol=''){
   const v:Record<string,number>={};for(const [key,n] of Object.entries(data))v[key.toLowerCase()]=n;
-  const pmos=/p(?:mos|fet)/i.test(symbol),mos=pmos||/n(?:mos|fet)/i.test(symbol);
+  const pmos=/(?:p(?:mos|fet)|lv_p|hv_p)/i.test(symbol),mos=pmos||/(?:n(?:mos|fet)|psp|lv_n|hv_n)/i.test(symbol);
   const threshold=v.vth??v.von;
   let region:string|undefined;
   if(v.region==null&&mos&&v.vgs!=null&&v.vds!=null&&threshold!=null&&v.vdsat!=null){
@@ -39,5 +39,5 @@ export function opFields(data:Record<string,number>={},symbol=''){
       region=polarity*(v.vgs-threshold)<=0?'subthreshold':Math.abs(v.vds)>=Math.abs(v.vdsat)?'saturation':'linear';
     }
   }
-  return [['Vov',v.vov??(v.vgs!=null&&(v.vth??v.von)!=null?v.vgs-(v.vth??v.von)!:undefined),'V'],['Vgs',v.vgs,'V'],['Vds',v.vds,'V'],['Vdsat',v.vdsat,'V'],['Vth',v.vth??v.von,'V'],['Id',v.id,'A'],['gm',v.gm,'S'],['gds',v.gds,'S'],['gm/Id',v.id&&v.gm!=null?v.gm/v.id:undefined,'1/V'],['ro',v.gds?1/v.gds:undefined,'Ω'],['region',v.region,'']].map(([key,value,unit])=>({key:String(key),text:typeof value==='number'?fmt(value)+' '+unit:key==='region'&&region?region+' (est.)':'—'}));
+  return [['Vov',v.vov??(v.vgs!=null&&(v.vth??v.von)!=null?v.vgs-(v.vth??v.von)!:undefined),'V'],['Vgs',v.vgs,'V'],['Vds',v.vds,'V'],['Vdsat',v.vdsat,'V'],['Vth',v.vth??v.von,'V'],['Id',v.id,'A'],['gm',v.gm,'S'],['gds',v.gds,'S'],['gm/Id',v.id&&v.gm!=null?v.gm/v.id:undefined,'1/V'],['ro',v.gds?1/v.gds:undefined,'Ω'],['region',v.region,'']].map(([key,value,unit])=>({key:String(key),text:typeof value==='number'?engineering(value,String(unit)):key==='region'&&region?region+' (est.)':'—'}));
 }

@@ -20,3 +20,10 @@ export function nearest(xs:Float64Array,value:number){
   for(let i=1;i<xs.length;i++)if(Math.abs(xs[i]!-value)<Math.abs(xs[best]!-value))best=i;
   return best;
 }
+
+export function engineering(value:number,unit:string) {
+  if (!Number.isFinite(value)) return '—';
+  const prefixes=['f','p','n','µ','m','','k','M','G','T'];
+  const exponent=value && unit && unit!=='1/V' ? Math.max(-5,Math.min(4,Math.floor(Math.log10(Math.abs(value))/3))) : 0;
+  return (Number((value/10**(3*exponent)).toPrecision(unit==='Ω'?4:3))+' '+prefixes[exponent+5]+unit).trim();
+}

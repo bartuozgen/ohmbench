@@ -1,0 +1,11 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type=bus_tap
+template="name=l1 lab=[0]"}
+V {}
+S {}
+E {}
+L 4 0 0 10 -10 {}
+T {@lab} 15 -8 0 0 0.3 0.3 {}
+B 5 9 -11 11 -9 {name=tap dir=inout}
+B 5 -1 -1 1 1 {name=bus dir=inout}

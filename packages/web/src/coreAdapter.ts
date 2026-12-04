@@ -5,7 +5,7 @@ import {
   type SymbolResolver,
 } from '@ohmbench/core';
 
-export { parseSch, writeSch, loadSymbol, connect, netlist, parseRaw, parseAttrs, setAttr } from '@ohmbench/core';
+export { symbolReference, parseSch, writeSch, loadSymbol, connect, netlist, parseRaw, parseAttrs, setAttr } from '@ohmbench/core';
 export type * from '@ohmbench/core';
 
 export function applyOps(doc: SchDocument, ops: EditOp[], resolveSymbol: SymbolResolver, fromPath: string) {

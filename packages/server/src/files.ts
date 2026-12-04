@@ -11,10 +11,14 @@ export function inside(root: string, file: string) {
 }
 export class Files {
   readonly root: string;
-  constructor(root: string, readonly libraries: string[] = []) { this.root = fs.realpathSync(root); }
+  private readonly pdkRoot?:string;
+  constructor(root: string, readonly libraries: string[] = [], pdkRoot?:string) {
+    this.root = fs.realpathSync(root);
+    if(pdkRoot && fs.existsSync(pdkRoot)) this.pdkRoot = fs.realpathSync(pdkRoot);
+  }
   readPath(name: string) {
     const file = fs.realpathSync(path.resolve(this.root, name));
-    if (!inside(this.root, file) && !this.libraries.some(p => inside(p, file))) throw new HttpError(403, 'Outside configured paths');
+    if (!inside(this.root, file) && !(this.pdkRoot && inside(this.pdkRoot,file)) && !this.libraries.some(p => inside(p, file))) throw new HttpError(403, 'Outside configured paths');
     return file;
   }
   bytes(name: string) {
@@ -29,7 +33,7 @@ export class Files {
   }
   read(name:string) {
     const {path,bytes,mtime}=this.bytes(name);
-    return {path,text:bytes.toString('utf8'),mtime};
+    return {path,text:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes),mtime};
   }
   destination(name: string) {
     const dest = path.resolve(this.root, name);
@@ -59,6 +63,9 @@ export class Files {
       try {
         fs.writeFileSync(fd, text);
         if (stat) fs.fchmodSync(fd, stat.mode & 0o7777);
+        if(stat && fs.fstatSync(fd).mtimeMs<=stat.mtimeMs) {
+          fs.futimesSync(fd,stat.atime,new Date(Math.ceil(stat.mtimeMs)+1));
+        }
         fs.fsyncSync(fd);
         if (base !== undefined && base !== (fs.lstatSync(dest, { throwIfNoEntry: false })?.mtimeMs ?? null)) throw new HttpError(409, 'File changed on disk');
         if(base===null) {

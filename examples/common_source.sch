@@ -27,13 +27,17 @@ N 500 190 500 270 {}
 N 500 270 400 270 {}
 N 400 270 400 220 {}
 C {devices/gnd.sym} 400 270 0 0 {name=p8 lab=0}
-C {devices/code_shown.sym} 610 10 0 0 {name=Analysis value=".model NDEV NMOS (level=1 vto=0.6 kp=100u lambda=0.02)
+C {devices/capa.sym} 570 160 0 0 {name=CL value=2p}
+C {devices/lab_pin.sym} 570 130 0 0 {name=p9 lab=out}
+C {devices/gnd.sym} 570 190 0 0 {name=p10 lab=0}
+C {devices/code.sym} 610 10 0 0 {name=Analysis value=".model NDEV NMOS (level=1 vto=0.6 kp=100u lambda=0.02)
 .control
 op
 let sat_margin = @m1[vds] - @m1[vdsat]
 print sat_margin
-ac lin 1 10 10
-let gain = mag(v(out))
+ac dec 20 10 1G
+let gain_db = db(v(out))
+let gain = mag(v(out)[0])
 print gain
 write common_source.raw all
 quit 0

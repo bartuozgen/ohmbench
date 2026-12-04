@@ -47,3 +47,26 @@ describe('workspace files',()=>{
     expect(new Tcl(root,root,undefined,path.join(dir,'missing'),{PDK_ROOT:lib}).paths).toContain(fs.realpathSync(lib));
   });
 });
+it('reads a sibling PDK through a library symlink while confining saves and rejecting outside targets',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pdk-links-'));
+  try {
+    const work=path.join(dir,'work'),pdks=path.join(dir,'pdks'),lib=path.join(pdks,'first'),shared=path.join(pdks,'second');
+    for(const d of [work,lib,shared])fs.mkdirSync(d,{recursive:true});
+    fs.writeFileSync(path.join(shared,'cell.sym'),'shared');
+    fs.symlinkSync(shared,path.join(lib,'cells'));
+    const files=new Files(work,[lib],pdks);
+    expect(files.read(files.resolve('cells/cell.sym','')!).text).toBe('shared');
+    expect(()=>files.save(path.join(lib,'cells/cell.sym'),'changed',undefined)).toThrow('Outside workspace');
+    fs.symlinkSync(dir,path.join(lib,'outside'));
+    fs.writeFileSync(path.join(dir,'secret'),'private');
+    expect(()=>files.resolve('outside/secret','')).toThrow('Outside configured paths');
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+it('keeps a workspace rc from granting read access to arbitrary directories',()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-rc-path-'));
+  try {
+    fs.writeFileSync(path.join(root,'xschemrc'),'set XSCHEM_LIBRARY_PATH /');
+    const tcl=new Tcl(root,root,undefined,'tclsh',{});
+    expect(tcl.paths).toEqual([fs.realpathSync(root)]);
+  } finally {fs.rmSync(root,{recursive:true,force:true});}
+});

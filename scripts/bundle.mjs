@@ -14,12 +14,15 @@ export const bundle={
 };
 export const webConfig=path.join(root,'packages/web/vite.config.ts');
 export const webBuild={outDir:path.join(out,'web'),emptyOutDir:true,target:'es2020'};
-export async function assets(){
-  await fs.mkdir(path.join(out,'bin'),{recursive:true});
+export async function assets(destination=out){
+  await fs.mkdir(path.join(destination,'bin'),{recursive:true});
   for(const name of ['symbols','examples']) {
-    await fs.cp(path.join(root,name),path.join(out,name),{recursive:true,filter:async src=>!(await fs.lstat(src)).isSymbolicLink()});
+    await fs.cp(path.join(root,name),path.join(destination,name),{recursive:true,filter:async src=>!(await fs.lstat(src)).isSymbolicLink()});
   }
-  await fs.copyFile(path.join(root,'scripts/start'),path.join(out,'bin/ohmbench'));
-  await fs.chmod(path.join(out,'bin/ohmbench'),0o755);
-  try {await fs.copyFile(path.join(root,'LICENSE'),path.join(out,'LICENSE'));} catch(e){if(e.code!=='ENOENT')throw e;}
+  await fs.copyFile(path.join(root,'scripts/start'),path.join(destination,'bin/ohmbench'));
+  await fs.chmod(path.join(destination,'bin/ohmbench'),0o755);
+  await fs.copyFile(path.join(root,'README.md'),path.join(destination,'README.md'));
+  await fs.mkdir(path.join(destination,'docs'),{recursive:true});
+  await fs.copyFile(path.join(root,'docs/COMPATIBILITY.md'),path.join(destination,'docs/COMPATIBILITY.md'));
+  try {await fs.copyFile(path.join(root,'LICENSE'),path.join(destination,'LICENSE'));} catch(e){if(e.code!=='ENOENT')throw e;}
 }

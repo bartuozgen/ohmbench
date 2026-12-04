@@ -8,6 +8,8 @@ import {useSession} from './session';
 import {Schematic,type CanvasHandle} from './Schematic';
 import {ToolMenu} from './ToolMenu';
 import {Assistant} from './Assistant';
+import {symbolReference} from './coreAdapter';
+import {devicePoints} from './probe';
 import {Dialog,Preview,Splitter,opFields,usePreference} from './components';
 import {commands,shortcut,type Command} from './commands';
 import {inspectEnvironment} from './environment';
@@ -45,32 +47,34 @@ export function App(){
   const [formKey,setFormKey]=useState(''),[formValue,setFormValue]=useState('');
   const [libError,setLibError]=useState(''),[modalError,setModalError]=useState('');
   const load=useCallback((ref:string,from:string)=>{
-    const key=JSON.stringify([from,ref]);const prior=cache.current.get(key);if(prior)return prior;
+    const pending=cache.current;const key=JSON.stringify([from,ref]);const prior=cache.current.get(key);if(prior)return prior;
     const promise=api<{path:string;text:string}>('symbol?ref='+encodeURIComponent(ref)+'&from='+encodeURIComponent(from)).then(data=>{
+      if(cache.current!==pending)return;
       const def=loadSymbol(ref,data.path,data.text);setLibCache(prev=>({...prev,[from]:new Map(prev[from]??[]).set(ref,def)}));
-    }).catch(e=>{cache.current.delete(key);throw e;});cache.current.set(key,promise);return promise;
+    }).catch(e=>{pending.delete(key);throw e;});cache.current.set(key,promise);return promise;
   },[]);
   const chat=service.chat(path),proposal=chat.proposal,stale=!!proposal&&proposal.base!==doc;
   const ops=proposal?.ops??(accepted?.path===path&&accepted.after===doc?accepted.ops:NO_OPS);
   const before=proposal?.base??(ops.length?accepted?.before:undefined);
   const projected=useMemo(()=>{if(!proposal||stale)return {doc};try{return {doc:applyOps(doc,proposal.ops,r=>lib.get(r)??null,path)};}catch(e){return {doc,error:String(e)};}},[proposal,doc,lib,path,stale]);
   const visible=old&&before&&!stale?before:projected.doc;
-  const refsKey=useMemo(()=>JSON.stringify([...new Set(instances(visible).filter(r=>!lib.has('#embedded/'+r.id)).map(r=>r.symbol))]),[visible,lib]);
+  const refsKey=useMemo(()=>JSON.stringify([...new Set(instances(visible).filter(r=>!lib.has('#embedded/'+r.id)).map(symbolReference))]),[visible,lib]);
   useEffect(()=>{let active=true;setLibError('');const list=JSON.parse(refsKey) as string[];
     void Promise.allSettled(list.map(ref=>load(ref,path))).then(res=>{const missing=list.filter((_,i)=>res[i]?.status==='rejected');if(active&&missing.length)setLibError('Unresolved symbols: '+missing.join(', '));});return()=>{active=false;};
-  },[path,refsKey,load]);
+  },[path,refsKey,load,ws?.pdk]);
   const topology=useMemo(()=>{if(visible===EMPTY)return {};try{return {value:connect(visible,r=>lib.get(r)??null,path)};}catch(e){return {error:String(e)};}},[visible,lib,path]);
   const connectivity=topology.value,env=useMemo(()=>inspectEnvironment(doc),[doc]);
   const run=service.runs[service.runIds[path]??''],dataset=run?.datasets[datasetIndex],matchingRun=run?.doc===doc;
   const named=useMemo(()=>instances(doc),[doc]),selection=useMemo(()=>visible.records.filter(r=>selected.includes(r.id)),[visible,selected]);
   const focus=selection[0],device=focus?.kind==='instance'?focus:undefined;
   const properties=useMemo(()=>focus&&'props' in focus?attrs(focus.props):{},[focus]);
-  const data=matchingRun?run?.op?.devices:undefined;
+  const data=useMemo(()=>matchingRun&&run?.op?devicePoints(run.op.devices,named.map(nameOf)):undefined,[matchingRun,run?.op,named]);
   const deviceName=device?nameOf(device):'';
   const op=data?.[deviceName]??Object.entries(data??{}).find(([k])=>k.toLowerCase()===deviceName.toLowerCase())?.[1];
   useLayoutEffect(()=>{setSelected([]);setNet('');setMarks([]);setOld(false);setSignals([]);setDatasetIndex(0);setTab(requestedView.current);requestedView.current='schematic';},[path]);
   useEffect(()=>{setDatasetIndex(0);setSignals([]);},[run?.id]);
-  useEffect(()=>{if(dataset){setSignals(old=>{const kept=old.filter(n=>dataset.variables.some(v=>v.name===n));return kept.length?kept:dataset.variables[1]?[dataset.variables[1].name]:[];});}},[dataset]);
+  useEffect(()=>{if(dataset)setDock('Waveforms');},[dataset]);
+  useEffect(()=>{if(dataset){setSignals(old=>{const kept=old.filter(n=>dataset.variables.some(v=>v.name===n));const first=dataset.variables.find(v=>/^v\(out\)$/i.test(v.name))??dataset.variables[1];return kept.length?kept:first?[first.name]:[];});}},[dataset]);
   useEffect(()=>{window.__ohmbench={getDoc:()=>file.file?.doc??null,getSelection:()=>selected.slice(),worldToScreen:(x,y)=>canvas.current!.worldToScreen(typeof x==='number'?{x,y:y??0}:x)};return()=>{delete window.__ohmbench;};},[file.file,selected]);
   function commit(next:SchDocument){if(!path)return;if(proposal||old){report('Finish comparing or resolve the proposal before editing.');return;}file.commit(next);}
   function dialog(m:Modal){setSearch('');setModal(m);setMenu('');setModalError('');}
@@ -136,7 +140,7 @@ export function App(){
   const sections=(title:string,content:React.ReactNode)=><section className="tree"><h2>{title}</h2>{content}</section>;
   const tabButton=(v:string,on:boolean,fn:()=>void,test?:string)=><button key={v} role="tab" aria-selected={on} onClick={fn} data-testid={test}>{v}</button>;
   const launch=(c:Command)=>safely(()=>runCommand(c));
-  const errors=netlists[path]?.doc===doc?netlists[path]?.result.diagnostics??[]:[];
+  const errors=netlists[path]?.doc===doc?netlists[path]?.result.diagnostics??[]:connectivity?.diagnostics??[];
   const activeRun=!!run&&!run.done;
   function createFile(e:React.FormEvent){e.preventDefault();const sym=modal==='symbol',ext=sym?'.sym':'.sch';let key=search.trim();if(!key)return;
     if(!key.endsWith(ext))key+=ext;if(key.startsWith('/')||key.split('/').some(s=>!s||s==='.'||s==='..')||files.some(f=>f.path===key)){setModalError('Choose an unused workspace-relative file name.');return;}
@@ -147,7 +151,9 @@ export function App(){
   <div className="menubar">{['File','Edit','View','Create','Simulation','Window','Help'].map(m=><div className="menuitem" key={m}><button aria-expanded={menu===m} onClick={()=>setMenu(menu===m?'':m)}>{m}</button>{menu===m&&<div className="menulist">{commands.filter(c=>c[2]===m).map(c=><button key={c[0]} onClick={()=>launch(c[0])}>{c[0]}<kbd>{c[1]}</kbd></button>)}</div>}</div>)}</div>
   <header className="hdr"><b className="brand" aria-label="ohmbench">Ω</b><nav className="crumb" aria-label="Breadcrumb"><span className="dim">{ws?base(ws.root):'Workspace'}</span><span className="sep">/</span><b>{path?cell(path):'ohmbench'}</b><span className="sep">/</span><span className="dim">{tab==='test'?'analog test':path.endsWith('.sym')?'symbol':'schematic'}</span></nav>
   {ops.length>0&&<span className="hpill">{proposal?'Proposed changes':'Applied changes'}</span>}<div className="spacer"/><div className="skin" aria-label="Appearance">{['a','b'].map(s=><button key={s} data-testid={'skin-'+s} aria-pressed={s===skin} onClick={()=>setSkin(s)}>{s==='a'?'A · modern':'B · 2000s'}</button>)}</div>
-  <span className="pdk">{ws?.pdk||'PDK —'}</span><button className="hbtn" data-testid="command-palette" onClick={()=>dialog('commands')}>Commands <kbd>⌘/Ctrl K</kbd></button><button className="hbtn" onClick={()=>dialog('tools')}>Tools</button>
+  {ws?.pdks?.length?<select aria-label="Process design kit" value={ws.pdk??''} onChange={e=>{const pdk=e.target.value;safely(async()=>{
+    await api('workspace/pdk','POST',{pdk});cache.current=new Map();setLibCache({});setNetlists({});service.resetPdk();await service.refreshWorkspace();
+  });}}><option value="" disabled>Select PDK</option>{ws.pdks.map(name=><option key={name}>{name}</option>)}</select>:<span className="pdk">{ws?.pdk||'PDK —'}</span>}<button className="hbtn" data-testid="command-palette" onClick={()=>dialog('commands')}>Commands <kbd>⌘/Ctrl K</kbd></button><button className="hbtn" onClick={()=>dialog('tools')}>Tools</button>
   <button className="hbtn primary" data-testid="simulate" disabled={!path||!service.connected||service.starting||path.endsWith('.sym')} onClick={()=>launch(activeRun?'Stop simulation':'Simulate')}>{activeRun?'Stop':service.starting?'Starting…':'Simulate'}</button></header>
   <div className="main" style={{gridTemplateColumns:'clamp(145px,'+lw+'px,21vw) 4px minmax(0,1fr) 4px clamp(250px,'+rw+'px,29vw)'}}>
   <aside className="pane left" aria-label="Design">
@@ -167,6 +173,7 @@ export function App(){
   {tab==='test'&&path&&<TestEnvironment doc={doc} lib={lib} path={path} commit={commit} measures={matchingRun?run?.measures??{}:{}} error={report}/>}
   <Splitter label="Resize waveform dock" vertical onDelta={d=>setDh(x=>Math.max(92,Math.min(innerHeight*.45,x-d)))}/>
   <section className="dock" style={{flexBasis:'min('+dh+'px,32vh)'}}><div className="rtabs" role="tablist" aria-label="Simulation results">{['Waveforms','Run log','Tool log'].map(v=>tabButton(v,dock===v,()=>setDock(v)))}<div className="spacer"/>{!!run?.datasets.length&&<select aria-label="Waveform dataset" value={datasetIndex} onChange={e=>setDatasetIndex(Number(e.target.value))}>{run.datasets.map((d,i)=><option value={i} key={i}>{d.plot}</option>)}</select>}</div>
+  {(startupLogs[path]||run?.exitCode)?<div className="simerror" role="alert">Simulation failed · {startupLogs[path]||run?.error||'Exit '+run?.exitCode}</div>:null}
   {dock==='Waveforms'?<Waveform data={dataset} names={signals} setNames={setSignals} skin={skin}/>:dock==='Tool log'?<><select aria-label="Tool job" value={service.jobId} onChange={e=>service.setJobId(e.target.value)}>{Object.keys(service.jobs).map(j=><option key={j}>{j}</option>)}</select><pre className="log">{service.jobs[service.jobId]?.join('\n')||'No tool output'}</pre></>:<div className="log" role="log">{startupLogs[path]&&<p>{startupLogs[path]}</p>}{errors.map((d,i)=><button key={'diagnostic'+i} onClick={()=>{setSelected(d.recordIds);setRight('Properties');}}>{d.message}</button>)}{run?.lines.length?run.lines.map((line,i)=>{const r=named.find(r=>line.toLowerCase().split(/[^\w.]+/).includes(nameOf(r).toLowerCase()));return r?<button key={i} onClick={()=>{setSelected([r.id]);setRight('Properties');}}>{line}</button>:<div key={i}>{line}</div>;}):'No simulation output'}</div>}</section></section>
   <Splitter label="Resize inspector pane" onDelta={d=>setRw(x=>Math.max(250,Math.min(innerWidth*.29,x-d)))}/>
   <aside className="pane right"><div className="rtabs" role="tablist" aria-label="Inspector">{['Assistant','Properties','Netlist'].map(v=>tabButton(v,right===v,()=>setRight(v),v.toLowerCase()+'-tab'))}</div>
@@ -176,7 +183,7 @@ export function App(){
   {device&&<><h4>Operating point</h4>{opFields(op,device?.symbol).map(f=><div className="kv" key={f.key}><span>{f.key}</span>{f.text}</div>)}</>}</>:<p>Select a device, wire, or drawing on the schematic.</p>}
   {connectivity?.nets.length? <><h4>Nets</h4><select aria-label="Highlight net" value={net} onChange={e=>plot(e.target.value)}><option value="">Select a net</option>{connectivity.nets.map(n=><option key={n.name}>{n.name}</option>)}</select></>:null}</div>:
   <div className="inspectbody"><div className="actions"><select aria-label="Netlist format" value={format} onChange={e=>setFormat(e.target.value)}>{['spice','spectre','verilog','vhdl','tedax'].map(n=><option key={n}>{n}</option>)}</select><button className="btn" disabled={!path} onClick={()=>safely(generate)}>Generate</button></div>{errors.map((err,i)=><button className="diagnostic" key={i} onClick={()=>setSelected(err.recordIds)}>{err.severity} · {err.message}</button>)}<pre className="netlist">{netlists[path]?.doc===doc?netlists[path]?.result.text:'Generate a netlist for the current document.'}</pre></div>}</aside></div>
-  <footer className="status"><span className="w">{service.connected?'Connected':'Offline'}</span><span className="statusmsg" role="status" title={status}>{projected.error||libError||topology.error||status}</span><div className="spacer"/><span>{named.length} instances</span><span>{selected.length} selected</span><span>Grid 10</span><button onClick={()=>dialog('shortcuts')}>Shortcuts ?</button></footer>
+  <footer className="status"><span className="w">{service.connected?'Connected':'Offline'}</span><span className="statusmsg" role="status" title={status}>{projected.error||libError||topology.error||status}</span><div className="spacer"/><span>{errors.length>0&&<button onClick={()=>setRight('Netlist')}>{errors.length} diagnostics</button>} {named.length} instances</span><span>{selected.length} selected</span><span>Grid 10</span><button onClick={()=>dialog('shortcuts')}>Shortcuts ?</button></footer>
   {modal&&<Dialog title={{commands:'Command palette',shortcuts:'Keyboard shortcuts',files:'Open file',new:'New schematic',symbol:'Create symbol from schematic pins',library:'Insert symbol',tools:'External tools'}[modal]} close={()=>dialog('')}>
   {['commands','files','library'].includes(modal)&&<input className="search" autoFocus value={search} aria-label="Search" placeholder="Search…" onChange={e=>{setSearch(e.target.value);if(modal==='library')setPreview(refs.find(r=>r.toLowerCase().includes(e.target.value.toLowerCase()))??'');}}/>}
   {modal==='commands'&&<div className="choices">{commands.filter(c=>c[0].toLowerCase().includes(search.toLowerCase())).map(c=><button onClick={()=>launch(c[0])} key={c[0]}>{c[0]}<kbd>{c[1]}</kbd></button>)}</div>}

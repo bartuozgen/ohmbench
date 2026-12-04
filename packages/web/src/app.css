@@ -24,3 +24,5 @@ dialog{border:1px solid var(--line);border-radius:var(--r);background:var(--pane
 @media(max-width:1250px){.hdr{gap:7px}.hbtn kbd{display:none}.rtabs,.tabs{padding-left:4px}.rtabs button,.tabs button{padding:0 8px}.insp .grid{grid-template-columns:repeat(4,minmax(0,1fr))}.insp .id{max-width:68px}}
 .tabs .tabclose{margin-left:auto;flex:none;align-self:center;height:23px;padding:0 6px;font-size:16px}
 .tbcard .kv input{width:60%;min-width:60px}.cchip input{accent-color:var(--accent)}
+
+.simerror{padding:5px 10px;background:#7e2525;color:white;font-weight:600}

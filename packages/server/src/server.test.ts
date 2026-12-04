@@ -47,3 +47,27 @@ it('requires confirmation again when argument templates change',()=>{
     change('changed');expect(review().hash).not.toBe(first.hash);
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
+it('lists installed kits and switches symbol search roots without granting workspace writes to the kit', async()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ohm-kits-'));
+  const previous=process.env.PDK_ROOT, pdks=path.join(root,'kits'),work=path.join(root,'design');
+  fs.mkdirSync(work);
+  for(const kit of ['first','second']){
+    const lib=path.join(pdks,kit,'libs.tech/xschem');
+    fs.mkdirSync(lib,{recursive:true});fs.writeFileSync(path.join(lib,'cell.sym'),kit);
+  }
+  process.env.PDK_ROOT=pdks;
+  try{
+    const app=await serve({root:work,assets:work,port:0,pdk:'first'});
+    try {
+      const url=new URL(app.url),headers={'x-ohmbench-token':url.searchParams.get('token')!};
+      const req=(route:string,body?:object)=>fetch(url.origin+'/api/'+route,{method:body?'POST':'GET',headers,body:JSON.stringify(body)});
+      expect(await (await req('workspace')).json()).toMatchObject({pdks:['first','second'],pdk:'first'});
+      expect((await req('workspace/pdk',{pdk:'../other'})).status).toBe(400);
+      expect((await req('workspace/pdk',{pdk:'second'})).status).toBe(200);
+      expect(await (await req('symbol?ref=cell')).json()).toMatchObject({text:'second'});
+    } finally {app.close();}
+  } finally {
+    if(previous===undefined)delete process.env.PDK_ROOT;else process.env.PDK_ROOT=previous;
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+});

@@ -41,9 +41,15 @@ export class Simulation {
   readonly measures: Record<string,number> = Object.create(null);
   readonly op: Op = {devices:Object.create(null), nodes:Object.create(null)};
   readonly log: string[] = [];
+  error?: string;
+  finished = false;
+  requireResult() {
+    if (this.error) throw new HttpError(422, 'Simulation failed: ' + this.error);
+    if (!this.finished) throw new HttpError(409, 'Simulation is still running');
+  }
   raws: string[] = [];
   readonly dir: string;
-  constructor(readonly files: Files, readonly send:Send) {
+  constructor(readonly files: Files, readonly send:Send, private environment:NodeJS.ProcessEnv = {}) {
     this.dir = files.directory(path.join(files.directory('simulation'),this.id));
   }
   private line(s:string) {
@@ -54,6 +60,7 @@ export class Simulation {
   async start(deck:string, simulator:'ngspice'|'xyce', initFiles:string[], command?:string, args?:string[],sourceFile?:string) {
     let error: string | undefined;
     let exitCode = 1;
+    const reported = new Set<string>();
     try {
       const write = (name:string, data:string) => this.files.save(path.join(this.dir,name),data,undefined);
       // ngspice `source` treats quotes as part of the filename, so paths with spaces cannot be sourced. Inline instead.
@@ -62,18 +69,25 @@ export class Simulation {
       write('.spiceinit',[...init,'set num_threads='+Math.min(8,cpus || 1),''].join('\n'));
       if(sourceFile) deck=this.resolveIncludes(deck,sourceFile);
       const ng = simulator === 'ngspice';
-      const env = {...process.env, SPICE_USERINIT_DIR:this.dir};
+      const env = {...process.env,...this.environment, SPICE_USERINIT_DIR:this.dir};
       const hasControl = /^\s*\.control\b/im.test(deck);
-      const input = ng ? deck.replace(/^([ \t]*\.control\b[^]*?)(^[ \t]*\.endc\b)/gim,(_,block:string,end:string)=>{
-        if (/^[ \t]*(?:write|wrdata)\b/im.test(block) || !/^[ \t]*(?:run|op|ac|tran|dc|noise)\b/im.test(block)) return block+end;
+      let input = ng ? deck.replace(/^([ \t]*\.control\b[^]*?)(^[ \t]*\.endc\b)/gim,(_,block:string,end:string)=>{
+        if (/^[ \t]*write\b/im.test(block) || !/^[ \t]*(?:run|op|ac|tran|dc|noise)\b/im.test(block)) return block+end;
         const quit=/^[ \t]*(?:quit|exit)\b/im.exec(block);
         const index=quit?.index ?? block.length;
         return block.slice(0,index)+'write result.raw all\n'+block.slice(index)+end;
       }) : deck;
+      // Older batch-mode ngspice falls through to its implicit analysis after .endc.
+      const outside=input.replace(/^[ \t]*\.control\b[^]*?^[ \t]*\.endc\b/gim,'');
+      if(ng && hasControl && !/^\s*\.(?:op|tran|ac|dc|noise|tf|pz|sens|disto|four)\b/im.test(outside)) {
+        input=input.replace(/^([ \t]*\.endc\b)(?![^]*^[ \t]*\.control\b)/im,'quit\n$1');
+      }
       write('input.cir',input);
       const defaultArgs = ng ? ['-b',...hasControl ? [] : ['-r','result.raw'],'input.cir'] : ['-r','result.raw','input.cir'];
       exitCode = await this.job.run(command ?? (ng?'ngspice':'Xyce'),args ?? defaultArgs,this.dir,s=>{
         this.line(s);
+        const raw=/^\s*(?:binary|ascii) raw file "([^"]+)"\s*$/i.exec(s);
+        if(raw) reported.add(path.relative(this.dir,path.resolve(this.dir,raw[1]!)));
         if (failure.test(s)) error ??= s;
         const m = measure.exec(s);
         if (m) this.measures[m[1]!] = Number(m[2]);
@@ -85,8 +99,10 @@ export class Simulation {
     } catch(e) { error = (e as Error).message; }
     if (this.job.stopped) error = 'Cancelled';
     if (exitCode !== 0) error ??= 'Simulator exited with code '+exitCode;
-    try { this.raws = [...walk(this.dir,'',true)].filter(n=>n.toLowerCase().endsWith('.raw')); }
+    try { this.raws = [...walk(this.dir,'',true)].filter(n=>n.toLowerCase().endsWith('.raw') || reported.has(n)); }
     catch(e) { error ??= (e as Error).message; }
+    this.error = error;
+    this.finished = true;
     this.send({type:'sim.done',runId:this.id,exitCode:error ? exitCode || 1 : 0,raws:this.raws,measures:this.measures,error});
   }
   private resolveIncludes(deck:string,sourceFile:string) {
@@ -112,7 +128,7 @@ export class Simulation {
       const m = /^\s*\d+\s*:\s*([mqjdn][\w.:+-]*)\s+/i.exec(s);
       if(m) names.add(m[1]!);
     });
-    const fields = ['gm','gds','id','vgs','vds','vth','von','vdsat','gmbs','ib','ig','ic','vbe','vce'];
+    const fields = ['gm','gds','id','ids','vgs','vds','vth','von','vdsat','gmbs','ib','ig','ic','vbe','vce'];
     const queries = [...names].flatMap(name=>['echo ohmbench-device '+name,'show '+name+' : '+fields.join(' ')]);
     const value = new RegExp('^\\s*('+fields.join('|')+')\\s+('+numeric+')\\s*$','i');
     const node = new RegExp('^([^\\s@=]+)\\s*=\\s*('+numeric+')$');
@@ -127,9 +143,13 @@ export class Simulation {
         if(v && !v[1]!.endsWith('#branch')) this.op.nodes[v[1]!]=Number(v[2]);
       }
     });
-    for(const dev of Object.values(this.op.devices)) if(dev.vth === undefined && dev.von !== undefined) dev.vth = dev.von;
+    for(const dev of Object.values(this.op.devices)) {
+      if(dev.id === undefined && dev.ids !== undefined) dev.id = dev.ids;
+      if(dev.vth === undefined && dev.von !== undefined) dev.vth = dev.von;
+    }
   }
   raw(name?:string|null) {
+    this.requireResult();
     const names=name ? [name] : this.raws;
     if (!names.length || names.some(n=>!this.raws.includes(n))) throw new HttpError(404,'Raw output unavailable');
     const output=new Files(this.files.readPath(this.dir));

@@ -19,3 +19,17 @@ it.skipIf(!existsSync('fixtures/lib/devices'))('matches the electrical interface
         expect(pins(join('symbols/devices', file)), file).toEqual(pins(ref));
     }
 });
+it.skipIf(!existsSync('fixtures/lib'))('ships every device referenced by PDK and library schematics',()=>{
+    function inventory(dir:string):string[] {
+        return readdirSync(dir,{withFileTypes:true}).flatMap(entry=>{
+            const file=join(dir,entry.name);
+            if(entry.isDirectory()) return inventory(file);
+            return file.endsWith('.sch')?[file]:[];
+        });
+    }
+    const refs=new Set<string>();
+    for(const file of [...inventory('fixtures/lib'),...inventory('fixtures/pdk')])
+        for(const [,ref] of readFileSync(file,'utf8').matchAll(/^C \{(devices\/[^}/]+)\}/gm))
+            refs.add(ref!.replace(/(?:\.sym)?$/,'.sym'));
+    expect([...refs].filter(ref=>!existsSync(join('symbols',ref)))).toEqual([]);
+});

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { Files } from './files.ts';
+import { Files,inside } from './files.ts';
 
 const literal = (s: string) => '[encoding convertfrom utf-8 [binary format H* {' + Buffer.from(s).toString('hex') + '}]]';
 interface RcFile {path:string;text:string}
@@ -18,20 +18,33 @@ export class Tcl {
     if (pdk) vars.PDK = pdk;
     if (vars.PDK && !/^[\w-]+$/.test(vars.PDK)) throw Error('Invalid PDK name');
     const tech = vars.PDK_ROOT && vars.PDK && path.join(vars.PDK_ROOT, vars.PDK, 'libs.tech/xschem');
-    const roots = [tech,env.HOME && path.join(env.HOME,'.xschem'),root];
+    if(tech && fs.existsSync(tech) && !inside(fs.realpathSync(vars.PDK_ROOT!),fs.realpathSync(tech))) throw Error('PDK library outside PDK_ROOT');
+    const ref=tech && path.resolve(tech,'../../libs.ref');
+    const cellLibraries=ref && fs.existsSync(ref) ? fs.readdirSync(ref).flatMap(cell=>
+      ['sym','sch'].map(kind=>path.join(ref,cell,kind,'xschem'))) : [];
+    const roots = [tech,env.HOME && path.join(env.HOME,'.xschem')];
     for (const dir of roots) {
-      if(dir && fs.existsSync(path.join(dir,'xschemrc'))) this.rc.push(new Files(dir).read('xschemrc'));
+      if(dir && fs.existsSync(path.join(dir,'xschemrc'))) this.rc.push(new Files(dir,[],dir===tech?vars.PDK_ROOT:undefined).read('xschemrc'));
     }
+    const trusted = this.rc.length ? this.evaluate('set XSCHEM_LIBRARY_PATH',true) : '';
+    if (fs.existsSync(path.join(root,'xschemrc'))) this.rc.push(new Files(root).read('xschemrc'));
     const configured = this.evaluate('set XSCHEM_LIBRARY_PATH',true);
     const dirs = [configured,vars.XSCHEM_LIBRARY_PATH].flatMap(s => (s || '').split(path.delimiter)).filter(Boolean);
-    this.paths = [...new Set([...dirs,bundled].map(d => path.resolve(root,d)).filter(d => fs.statSync(d,{throwIfNoEntry:false})?.isDirectory()).map(d => fs.realpathSync(d)))];
+    const system = (env.PATH ?? '').split(path.delimiter).filter(path.isAbsolute)
+      .map(dir=>path.join(dir,'xschem')).filter(file=>fs.existsSync(file) && fs.statSync(file).isFile())
+      .map(file=>path.resolve(path.dirname(fs.realpathSync(file)),'../share/xschem/xschem_library'));
+    const existing=(dirs:string[])=>dirs.filter(Boolean).map(d=>path.resolve(root,d))
+      .filter(d=>fs.existsSync(d) && fs.statSync(d).isDirectory()).map(d=>fs.realpathSync(d));
+    const allowed=existing([root,bundled,vars.PDK_ROOT ?? '',...system,...trusted.split(path.delimiter),...(vars.XSCHEM_LIBRARY_PATH ?? '').split(path.delimiter)]);
+    this.paths=[...new Set(existing([...dirs,...(tech?[tech]:[]),...cellLibraries,bundled,...system]).filter(dir=>allowed.some(parent=>inside(parent,dir))))];
   }
-  run(script:string) { return this.evaluate(script,false); }
-  private evaluate(script:string, collect:boolean):string {
+  run(script:string, simulator='ngspice') { return this.evaluate(script,false,simulator); }
+  private evaluate(script:string, collect:boolean,simulator='ngspice'):string {
     const code = [
       'set i [interp create -safe]',
       'proc safeFile {cmd args} {if {$cmd ni {join dirname exists normalize}} {error "file operation denied"}; file $cmd {*}$args}',
       'interp alias $i file {} safeFile',
+      `interp eval $i {proc sim_is_ngspice {} {return ${simulator==='ngspice'?1:0}}; proc sim_is_Xyce {} {return ${simulator==='xyce'?1:0}}; proc sim_is_xyce {} {sim_is_Xyce}; proc ev {e} {expr $e}; proc ev7 {e} {format %.7g [expr $e]}}`,
       'interp alias $i puts {} apply {{args} {return}}',
       'interp limit $i command -value 50000',
       'interp eval $i {set XSCHEM_LIBRARY_PATH {}; set XSCHEM_SHAREDIR {}; set XSCHEM_START_WINDOW 0; set rcfile {}}',

@@ -1,4 +1,4 @@
-import { applyOps, type SchDocument, type SchRecord, type InstanceRecord, type SymbolDef, type EditOp } from './coreAdapter';
+import { symbolReference, applyOps, type SchDocument, type SchRecord, type InstanceRecord, type SymbolDef, type EditOp } from './coreAdapter';
 import { attrs, property } from './attrs';
 import { orient, type Point } from './geometry';
 export type Library = ReadonlyMap<string,SymbolDef>;
@@ -9,7 +9,7 @@ export function nameOf(r:InstanceRecord){
   if(!name){name=attrs(r.props).name||r.id;names.set(r,name);}
   return name;
 }
-export const definition=(r:InstanceRecord,lib:Library)=>lib.get('#embedded/'+r.id)??lib.get(r.symbol);
+export const definition=(r:InstanceRecord,lib:Library)=>lib.get('#embedded/'+r.id)??lib.get(symbolReference(r));
 export const uid=()=>crypto.randomUUID();
 export function pins(r:InstanceRecord,lib:Library) {
   return (definition(r,lib)?.pins||[]).map(pin=>{

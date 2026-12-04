@@ -1,3 +1,4 @@
+import {symbolSource} from './symbol-source.ts';
 import path from 'node:path';
 import fs from 'node:fs';
 import {parseSch,loadSymbol,netlist} from '@ohmbench/core';
@@ -5,7 +6,7 @@ import type {SymbolDef,SymbolResolver,SchematicResolver,NetlistFormat} from '@oh
 import type {Files} from './files.ts';
 import type {Tcl} from './tcl.ts';
 
-export function design(files:Files,tcl:Tcl,name:string,text:string|undefined,format:NetlistFormat,lvs=false) {
+export function design(files:Files,tcl:Tcl,name:string,text:string|undefined,format:NetlistFormat,lvs=false,simulator='ngspice') {
   const extensions={spice:'spice',verilog:'v',vhdl:'vhdl',spectre:'scs',tedax:'tdx'};
   if(!Object.hasOwn(extensions,format)) throw Error('Unknown netlist format');
   const topPath=text===undefined || fs.existsSync(path.resolve(files.root,name)) ? files.readPath(name) : files.destination(name);
@@ -14,12 +15,12 @@ export function design(files:Files,tcl:Tcl,name:string,text:string|undefined,for
   const symbols=new Map<string,SymbolDef>();
   const evalResults=new Map<string,string>();
   const resolveSymbol:SymbolResolver=(ref,from)=>{
-    const p=files.resolve(ref,from);
-    if(!p) return null;
-    const key=JSON.stringify([ref,p]);
+    const key=JSON.stringify([ref,from]);
     const cached=symbols.get(key);
     if(cached) return cached;
-    const def=loadSymbol(ref,p,files.read(p).text);
+    const source=symbolSource(files,ref,from);
+    if(!source)return null;
+    const def=loadSymbol(ref,source.path,source.text);
     symbols.set(key,def);
     return def;
   };
@@ -27,7 +28,7 @@ export function design(files:Files,tcl:Tcl,name:string,text:string|undefined,for
     const p=files.resolve(ref,from);return p?{path:p,doc:parseSch(files.read(p).text)}:null;
   };
   const result=netlist(doc,{format,lvs,topPath,topName,evalTcl:s=>{
-    if(!evalResults.has(s)) evalResults.set(s,tcl.run(s));
+    if(!evalResults.has(s)) evalResults.set(s,tcl.run(s,simulator));
     return evalResults.get(s)!;
   }},resolveSymbol,resolveSchematic);
   const file=path.join(files.directory('simulation'),topName+(lvs?'.lvs':'')+'.'+extensions[format]);
