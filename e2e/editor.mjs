@@ -7,21 +7,22 @@ import {chromium} from 'playwright';
 import {workspace} from './workspace.mjs';
 
 async function launchBrowser(){
-  if(process.env.CHROMIUM_PATH)return chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  const args=['--disable-background-networking','--disable-component-update','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'];
+  if(process.env.CHROMIUM_PATH)return chromium.launch({executablePath:process.env.CHROMIUM_PATH,args});
   try{
-    return await chromium.launch();
+    return await chromium.launch({args});
   }catch(error){
     if(!String(error).includes("Executable doesn't exist"))throw error;
   }
   try{
-    return await chromium.launch({channel:'chrome'});
+    return await chromium.launch({channel:'chrome',args});
   }catch(error){
     if(!String(error).includes('is not found'))throw error;
     for(const directory of (process.env.PATH??'').split(path.delimiter).filter(Boolean)){
       for(const name of ['chromium','chromium-browser']){
         const executablePath=path.join(directory,name);
         const available=await access(executablePath,constants.X_OK).then(()=>true,()=>false);
-        if(available)return chromium.launch({executablePath});
+        if(available)return chromium.launch({executablePath,args});
       }
     }
     throw error;
@@ -69,8 +70,10 @@ test('edit, simulate and review a proposal in both skins', {timeout:90000},async
     const pixels=canvas.getContext('2d').getImageData((point.x-rect.x)*dpr-6,(point.y-rect.y)*dpr-6,12,12).data;
     return pixels.some((value,i)=>i%4===3&&value>0);
   });
-  for(const skin of ['b','a']){
+  for(const skin of ['a','b']){
+    await page.keyboard.press('F3');
     await page.getByTestId('skin-'+skin).click();
+    await page.keyboard.press('Escape');
     assert.equal(await page.getByTestId('workbench').getAttribute('data-skin'),skin);
   }
   await page.getByTestId('tool-place').click();
@@ -78,18 +81,19 @@ test('edit, simulate and review a proposal in both skins', {timeout:90000},async
   await page.getByRole('button',{name:'Place symbol'}).click();
   await click(340,120);
   await prop('R2','1k');
-  for(const points of [[[340,90],[340,-40],[0,-40],[0,40]],[[340,150],[260,150]]]){
-    await page.getByTestId('tool-wire').click();
-    for(const [x,y] of points)await click(x,y);
-    await page.keyboard.press('Escape');
-  }
+  await page.keyboard.press('Escape');
+  await page.getByTestId('tool-wire').click();
+  for(const [x,y] of [[340,90],[340,-40],[0,-40],[0,40]])await click(x,y);
+  await click(340,150);
+  await click(260,150,true);
+  await page.keyboard.press('Escape');
   await click(340,120);
   await page.locator('.insp').waitFor();
   await click(340,120,true);
-  await page.locator('.inline-edit input').fill('12k');
-  await page.locator('.inline-edit input').press('Enter');
+  const properties=page.getByRole('dialog',{name:'Edit Object Properties'});
+  await properties.getByRole('textbox',{name:'value',exact:true}).fill('12k');
+  await properties.getByRole('textbox',{name:'value',exact:true}).press('Enter');
   await prop('R2','12k');
-  await canvas.focus();
   await page.keyboard.press('u');
   await prop('R2','1k');
   const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&r.ok());
@@ -220,7 +224,6 @@ ${points.map((x,i)=>i+' '+x+' 0.5').join('\n')}
     body:dataset('Constant trace',[0,.001,.002])+dataset('Single point',[.001])
   }));
   await page.goto(url.href);
-  await page.getByTestId('skin-b').click();
   await page.getByTestId('simulate').click();
   const select=page.getByLabel('Waveform dataset');
   await select.waitFor();
@@ -243,4 +246,202 @@ ${points.map((x,i)=>i+' '+x+' 0.5').join('\n')}
       return span>width/scale/2&&thickness<=2;
     },single);
   }
+});
+
+test('draws, checks, saves and simulates an RC low-pass from an empty cell', {timeout:90000},async t=>{
+  const {url,root}=await workspace(t);
+  const browser=await launchBrowser();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  await page.goto(url.href);
+  await page.getByTitle('rc_lowpass.sch',{exact:true}).waitFor();
+  const canvas=page.getByTestId('schematic-canvas');
+  const key=(name)=>page.keyboard.press(name);
+  const world=(x,y)=>page.evaluate(([x,y])=>window.__ohmbench.worldToScreen(x,y),[x,y]);
+  const click=async(x,y)=>{
+    const p=await world(x,y);
+    await page.mouse.click(p.x,p.y);
+  };
+  const command=async(name)=>{
+    await key('Control+k');
+    const palette=page.getByRole('dialog',{name:'Command palette'});
+    await palette.getByRole('textbox',{name:'Search'}).fill(name);
+    await palette.getByRole('button',{name,exact:false}).first().click();
+  };
+  await command('New schematic');
+  const newCell=page.getByRole('dialog',{name:'New schematic'});
+  await newCell.getByRole('textbox',{name:'Workspace file name'}).fill('drawn_rc');
+  await key('Enter');
+  await page.locator('.vhead .meta').getByText('drawn_rc.sch',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Assistant',exact:true}).first().click();
+  assert.ok((await canvas.boundingBox()).width>=1440*.6);
+  await canvas.focus();
+  async function instance(ref,x,y,value,rotate=false){
+    await key('i');
+    const form=page.getByRole('dialog',{name:'Create Instance'});
+    await form.getByRole('textbox',{name:'Search cells'}).fill(ref);
+    await form.getByRole('button',{name:ref,exact:true}).click();
+    if(rotate)await form.getByRole('button',{name:'Rotate',exact:true}).click();
+    await form.getByRole('textbox',{name:'value',exact:true}).fill(value);
+    await key('Enter');
+    await form.waitFor({state:'hidden'});
+    await click(x,y);
+    await key('Escape');
+  }
+  await instance('devices/vsource.sym',-160,50,'dc 0 ac 1');
+  await instance('devices/res.sym',0,-50,'10k',true);
+  await instance('devices/capa.sym',160,50,'1n');
+  await key('w');
+  for(const points of [
+    [[-160,20],[-160,-50],[-30,-50]],
+    [[30,-50],[160,-50],[160,20]],
+    [[-160,80],[-160,140],[160,140],[160,80]]
+  ])for(const p of points)await click(...p);
+  await key('Escape');
+  await key('l');
+  const names=page.getByRole('dialog',{name:'Create Wire Name'});
+  await names.getByRole('textbox',{name:'Names'}).fill('in out 0');
+  await key('Enter');
+  await names.waitFor({state:'hidden'});
+  for(const p of [[-90,-50],[80,-50],[0,140]])await click(...p);
+  await key('Escape');
+  await click(0,-50);
+  await key('q');
+  const properties=page.getByRole('dialog',{name:'Edit Object Properties'});
+  await properties.getByRole('textbox',{name:'value',exact:true}).fill('12k');
+  await key('Enter');
+  await key('Control+d');
+  await command('Test environment');
+  await page.getByLabel('Enable ac').check();
+  await page.getByRole('textbox',{name:'ac value'}).fill('dec 20 10 10Meg');
+  await page.getByRole('textbox',{name:'ac value'}).press('Enter');
+  await command('Test environment');
+  await key('x');
+  await page.getByText('Check passed',{exact:true}).last().waitFor();
+  const saved=page.waitForResponse(r=>r.request().method()==='PUT'&&r.ok());
+  await key('Shift+x');
+  await saved;
+  const savedText=await readFile(path.join(root,'drawn_rc.sch'),'utf8');
+  assert.match(savedText,/name=R1 value=12k/);
+  const generated=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/netlist'&&r.ok());
+  await command('Generate netlist');
+  const {text:deck}=await (await generated).json();
+  const devices=deck.split('\n').filter(line=>/^[VRC]1\s/i.test(line)).map(line=>line.trim().replace(/\s+/g,' '));
+  assert.deepEqual(devices,['V1 in 0 dc 0 ac 1','R1 out in 12k','C1 out 0 1n']);
+  const raw=page.waitForResponse(r=>/\/api\/simulate\/[^/]+\/raw$/.test(new URL(r.url()).pathname)&&r.ok());
+  await command('Simulate');
+  assert.match(Buffer.from(await (await raw).body()).subarray(0,450).toString(),/v\(out\)/i);
+
+  await page.getByRole('button',{name:'Assistant',exact:true}).first().click();
+  await canvas.focus();
+  await key('f');
+  const start=await world(0,-50),end=await world(0,-20);
+  await page.mouse.move(start.x,start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x,end.y,{steps:8});
+  await page.mouse.up();
+  await page.waitForFunction(()=>window.__ohmbench.getDoc().records.some(r=>r.kind==='instance'&&r.props.includes('name=R1')&&r.y===-20));
+  const stretched=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/netlist'&&r.ok());
+  await command('Generate netlist');
+  assert.match((await (await stretched).json()).text,/R1\s+out\s+in\s+12k/);
+  await key('Control+d');
+  await key('c');
+  await click(0,-20);
+  await click(0,40);
+  await page.waitForFunction(()=>window.__ohmbench.getDoc().records.some(r=>r.kind==='instance'&&r.props.includes('name=R2')));
+  await key('Escape');
+  for(let i=0;i<25;i++){
+    if(await page.evaluate(()=>window.__ohmbench.getDoc().records.every(r=>r.kind==='header')))break;
+    await key('u');
+  }
+  assert.equal(await page.evaluate(()=>window.__ohmbench.getDoc().records.every(r=>r.kind==='header')),true);
+});
+
+test('exercises repeat, case-sensitive commands, line selection, and viewport gestures', {timeout:60000},async t=>{
+  const {url}=await workspace(t);
+  const browser=await launchBrowser();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  await page.goto(url.href);
+  const canvas=page.getByTestId('schematic-canvas');
+  await page.locator('.vhead').getByText('rc_lowpass.sch').waitFor();
+  await page.getByTestId('new-file').click();
+  await page.getByRole('textbox',{name:'Workspace file name'}).fill('commands');
+  const key=k=>page.keyboard.press(k);
+  await key('Enter');
+  await page.locator('.vhead').getByText('commands.sch').waitFor();
+  const point=(x,y)=>page.evaluate(([x,y])=>window.__ohmbench.worldToScreen(x,y),[x,y]);
+  const click=async(x,y,options)=>{
+    const p=await point(x,y);
+    await page.mouse.click(p.x,p.y,options);
+  };
+  const count=(kind,n)=>page.waitForFunction(([kind,n])=>window.__ohmbench.getDoc().records.filter(r=>r.kind===kind).length===n,[kind,n]);
+  await canvas.focus();
+  await key('Shift+w');
+  await click(-80,-60);
+  await click(40,0,{button:'right'});
+  await click(40,0,{clickCount:2});
+  await count('wire',2);
+  const wide=await page.evaluate(()=>window.__ohmbench.getDoc().records.filter(r=>r.kind==='wire'));
+  assert.ok(wide.every(w=>w.props==='bus=true'));
+  assert.ok(wide.some(w=>w.x1===-80&&w.x2===-80));
+  await key('Escape');
+
+  await key('p');
+  const pins=page.getByRole('dialog',{name:'Create Pin'});
+  await pins.getByRole('textbox',{name:'Names'}).fill('input output');
+  await pins.getByLabel('Direction').selectOption('in');
+  await pins.getByRole('button',{name:'Place pin'}).click();
+  await pins.waitFor({state:'hidden'});
+  await click(-80,-60);
+  await click(40,0);
+  await count('instance',2);
+  await key('Escape');
+
+  await key('n');
+  const note=page.getByRole('dialog',{name:'Create Note'});
+  await note.getByRole('textbox',{name:'Note text'}).fill('Command smoke test');
+  await key('Enter');
+  await click(0,100);
+  await key('Escape');
+  await key('Space');
+  await click(0,140);
+  await count('text',2);
+  await key('Escape');
+  await key('Control+a');
+  await page.waitForFunction(()=>window.__ohmbench.getSelection().length===6);
+  await key('Control+d');
+  await page.waitForFunction(()=>window.__ohmbench.getSelection().length===0);
+
+  await key('m');
+  await click(0,100);
+  await click(30,120);
+  await page.waitForFunction(()=>window.__ohmbench.getDoc().records.some(r=>r.kind==='text'&&r.x===30&&r.y===120));
+  await key('Escape');
+  await key('r');
+  await page.waitForFunction(()=>window.__ohmbench.getDoc().records.some(r=>r.kind==='text'&&r.x===30&&r.rot===1));
+  await key('Shift+r');
+  await key('Control+r');
+  await key('Delete');
+  await count('text',1);
+  await key('u');
+  await count('text',2);
+  await key('Shift+u');
+  await count('text',1);
+
+  const before=await point(0,0);
+  await key('ArrowRight');
+  assert.ok((await point(0,0)).x<before.x);
+  const a=await point(-120,-100),b=await point(100,80);
+  await page.mouse.move(a.x,a.y);
+  await page.mouse.down({button:'right'});
+  await page.mouse.move(b.x,b.y,{steps:8});
+  await page.mouse.up({button:'right'});
+  assert.ok((await point(10,0)).x-(await point(0,0)).x>10);
+  await key('f');
+  await key('F3');
+  await page.getByRole('dialog',{name:'Editor Options'}).waitFor();
+  await key('Escape');
+  await key('?');
+  await page.getByRole('dialog',{name:'Keyboard shortcuts'}).waitFor();
 });

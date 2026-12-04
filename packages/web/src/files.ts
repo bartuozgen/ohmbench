@@ -5,6 +5,13 @@ interface Version {mtime:number|null;revision?:string}
 interface DiskFile extends Version {text:string;mtime:number}
 interface Conflict {path:string;disk:DiskFile|null}
 export interface FileState extends Version {path:string;doc:SchDocument;saved:SchDocument|null;past:SchDocument[];future:SchDocument[]}
+export function stepHistory(f:FileState,forward:boolean):FileState {
+  const stack=forward?f.future:f.past;
+  const doc=stack.at(-1);
+  if(!doc)return f;
+  return {...f,doc,past:forward?[...f.past,f.doc]:stack.slice(0,-1),
+    future:forward?stack.slice(0,-1):[...f.future,f.doc]};
+}
 export function useFiles(report:(s:string)=>void) {
   const [files,setFiles]=useState<FileState[]>([]),state=useRef(files),[path,select]=useState(''),intent=useRef(0),busy=useRef(new Set<string>());
   const [conflict,setConflict]=useState<Conflict|null>(null);
@@ -18,7 +25,10 @@ export function useFiles(report:(s:string)=>void) {
   async function open(key:string){const req=++intent.current;if(!get(key)){const {text,mtime,revision}=await read(key);const doc=parseSch(text);if(!get(key))put({path:key,doc,saved:doc,mtime,revision,past:[],future:[]});}if(req===intent.current)select(key);}
   function create(key:string,doc:SchDocument){if(get(key))throw Error('This file is already open.');++intent.current;put({path:key,doc,saved:null,mtime:null,past:[],future:[]});select(key);}
   function commit(doc:SchDocument,key=path){const f=get(key);if(f&&f.doc!==doc)put({...f,doc,past:[...f.past.slice(-99),f.doc],future:[]});}
-  function history(forward:boolean){const f=get(path);if(!f)return;const stack=forward?f.future:f.past,doc=stack.at(-1);if(doc)put({...f,doc,past:forward?[...f.past,f.doc]:stack.slice(0,-1),future:forward?stack.slice(0,-1):[...f.future,f.doc]});}
+  function history(forward:boolean){
+    const current=get(path);if(!current)return;
+    const next=stepHistory(current,forward);if(next!==current)put(next);
+  }
   async function save(key=path,base?:Version){
     const f=get(key);if(!f||busy.current.has(key))return;
     busy.current.add(key);

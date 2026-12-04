@@ -68,18 +68,18 @@ export function mapEditIds(ops:EditOp[],ids:ReadonlyMap<string,string>):EditOp[]
   });
 }
 
-export function transformSelection(doc:SchDocument,ids:string[],action:'Rotate'|'Flip'):SchDocument {
+export function transformSelection(doc:SchDocument,ids:string[],action:'Rotate'|'Flip'|'FlipY'):SchDocument {
   const selected=new Set(ids),records=doc.records.filter(r=>selected.has(r.id));
   const first=records[0];
   if(!first)return doc;
   const pivot='x' in first?{x:first.x,y:first.y}:'x1' in first?{x:first.x1,y:first.y1}:first.kind==='poly'&&first.points[0]?{x:first.points[0][0],y:first.points[0][1]}:{x:0,y:0};
   const turn=action==='Rotate';
-  const transform=(x:number,y:number)=>{const p=orient({x:x-pivot.x,y:y-pivot.y},turn?1:0,turn?0:1);return {x:p.x+pivot.x,y:p.y+pivot.y};};
+  const transform=(x:number,y:number)=>{const p=orient({x:x-pivot.x,y:y-pivot.y},turn?1:0,turn?0:1);if(action==='FlipY'){p.x=-p.x;p.y=-p.y;}return {x:p.x+pivot.x,y:p.y+pivot.y};};
   return {...doc,records:doc.records.map((r):SchRecord=>{
     if(!selected.has(r.id))return r;
-    if('rot' in r)return {...r,...transform(r.x,r.y),rot:(turn?(r.rot+1)%4:(4-r.rot)%4) as 0|1|2|3,flip:turn?r.flip:r.flip?0:1,dirty:true};
+    if('rot' in r)return {...r,...transform(r.x,r.y),rot:(turn?(r.rot+1)%4:((action==='FlipY'?6:4)-r.rot)%4) as 0|1|2|3,flip:turn?r.flip:r.flip?0:1,dirty:true};
     if('x1' in r){const a=transform(r.x1,r.y1),b=transform(r.x2,r.y2);return {...r,x1:a.x,y1:a.y,x2:b.x,y2:b.y,dirty:true};}
-    if(r.kind==='arc')return {...r,...transform(r.x,r.y),start:turn?r.start-90:180-r.start,sweep:turn?r.sweep:-r.sweep,dirty:true};
+    if(r.kind==='arc')return {...r,...transform(r.x,r.y),start:turn?r.start-90:(action==='FlipY'?360:180)-r.start,sweep:turn?r.sweep:-r.sweep,dirty:true};
     if(r.kind==='poly')return {...r,points:r.points.map(([x,y])=>{const p=transform(x,y);return [p.x,p.y];}),dirty:true};
     return r;
   })};

@@ -1,7 +1,7 @@
 export type Point = { x: number; y: number };
 export type Bounds = { left: number; top: number; right: number; bottom: number };
 export type View = Point & { scale: number };
-export const snap = (p: Point): Point => ({ x: Math.round(p.x / 10) * 10, y: Math.round(p.y / 10) * 10 });
+export const snap = (p: Point, step=10): Point => step>0?({ x: Math.round(p.x / step) * step, y: Math.round(p.y / step) * step }):p;
 export const screen = (v: View, p: Point): Point => ({ x: p.x * v.scale + v.x, y: p.y * v.scale + v.y });
 export const world = (v: View, p: Point): Point => ({ x: (p.x - v.x) / v.scale, y: (p.y - v.y) / v.scale });
 export function zoom(v: View, cursor: Point, factor: number): View {
@@ -11,11 +11,11 @@ export function zoom(v: View, cursor: Point, factor: number): View {
 }
 export const bounds = (a: Point, b: Point): Bounds => ({ left: Math.min(a.x,b.x), right: Math.max(a.x,b.x), top: Math.min(a.y,b.y), bottom: Math.max(a.y,b.y) });
 export const overlaps = (a: Bounds,b: Bounds) => a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top;
-export function fit(b: Bounds | null,w: number,h: number,reservedLeft=42): View {
+export function fit(b: Bounds | null,w: number,h: number,reservedLeft=42,limit=4): View {
   const left=Math.min(reservedLeft+11,w/2),right=Math.max(left,w-11);
   const center=(left+right)/2;
   if (!b) return { x:center, y:h/2, scale:1 };
-  const scale=Math.max(Number.EPSILON,Math.min(4,(right-left)/Math.max(1,b.right-b.left),(h-22)/Math.max(1,b.bottom-b.top)));
+  const scale=Math.max(Number.EPSILON,Math.min(limit,(right-left)/Math.max(1,b.right-b.left),(h-22)/Math.max(1,b.bottom-b.top)));
   return {scale,x:center-(b.left+b.right)*scale/2,y:h/2-(b.top+b.bottom)*scale/2};
 }
 

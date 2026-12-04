@@ -2,27 +2,31 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {type Library} from './model';
 import {buildScene,drawRecord} from './scene';
 import {fit} from './geometry';
+import {property} from './attrs';
 import {engineering} from './waves';
 export function Dialog({title,close,children}:{title:string;close():void;children:ReactNode}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const el=ref.current!;el.showModal();return()=>el.close();},[]);
   return <dialog ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close();}}><div className="dialoghead"><b>{title}</b><button aria-label="Close dialog" className="btn" onClick={close}>×</button></div>{children}</dialog>;
 }
-export function Splitter({label,vertical=false,onDelta}:{label:string;vertical?:boolean;onDelta(d:number):void}){
+export function Splitter({label,vertical=false,onDelta,className=''}:{label:string;className?:string;vertical?:boolean;onDelta(d:number):void}){
   const pos=useRef<number|null>(null);
-  return <div className={'splitter '+(vertical?'horizontal':'')} role="separator" aria-label={label} aria-orientation={vertical?'horizontal':'vertical'} tabIndex={0}
+  return <div className={'splitter '+(vertical?'horizontal ':'')+className} role="separator" aria-label={label} aria-orientation={vertical?'horizontal':'vertical'} tabIndex={0}
     onKeyDown={e=>{const neg=vertical?'ArrowUp':'ArrowLeft',plus=vertical?'ArrowDown':'ArrowRight';if(e.key===neg||e.key===plus){e.preventDefault();onDelta(e.key===neg?-12:12);}}}
     onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);pos.current=vertical?e.clientY:e.clientX;}}
     onPointerMove={e=>{if(pos.current==null)return;const v=vertical?e.clientY:e.clientX;onDelta(v-pos.current);pos.current=v;}} onPointerUp={()=>pos.current=null} onPointerCancel={()=>pos.current=null}/>;
 }
-export function Preview({refName,lib}:{refName:string;lib:Library}){
+const noProps:Record<string,string>={};
+export function Preview({refName,lib,rot=0,flip=0,props=noProps}:{refName:string;lib:Library;rot?:0|1|2|3;flip?:0|1;props?:Record<string,string>}){
   const ref=useRef<HTMLCanvasElement>(null);
   useLayoutEffect(()=>{const el=ref.current!,ctx=el.getContext('2d');if(!ctx)return;const w=el.clientWidth,h=el.clientHeight,k=devicePixelRatio;
     el.width=w*k;el.height=h*k;ctx.scale(k,k);
-    const sym=lib.get(refName);if(!sym)return;const v=fit(buildScene(sym.doc,lib).box,w,h);ctx.translate(v.x,v.y);ctx.scale(v.scale,v.scale);
+    const sym=lib.get(refName);if(!sym)return;
+    const record={kind:'instance' as const,id:'preview',symbol:refName,x:0,y:0,rot,flip,props:Object.entries(props).reduce((raw,[k,value])=>property(raw,k,value),'')};
+    const v=fit(buildScene({records:[record],trailing:''},lib).fitBox,w,h,0);ctx.translate(v.x,v.y);ctx.scale(v.scale,v.scale);
     const css=getComputedStyle(el),col=(key:string)=>css.getPropertyValue('--s-'+key).trim();
-    drawRecord(ctx,{kind:'instance',id:'preview',symbol:refName,x:0,y:0,rot:0,flip:0,props:''},lib,{ink:col('ink'),wire:col('ink'),text:col('t2'),mark:col('mark')},v.scale);
-  },[refName,lib]);return <canvas className="preview" ref={ref} aria-label="Symbol preview"/>;
+    drawRecord(ctx,record,lib,{ink:col('ink'),wire:col('ink'),text:col('t2'),mark:col('mark')},v.scale);
+  },[refName,lib,rot,flip,props]);return <canvas className="preview" ref={ref} aria-label="Symbol preview"/>;
 }
 export function usePreference<T extends string|number>(key:string,fallback:T) {
   const [value,set]=useState<T>(()=>{try{if(typeof window==='undefined')return fallback;const raw=localStorage.getItem('ohmbench.'+key);if(raw==null)return fallback;if(typeof fallback==='number'){const v=Number(raw);return Number.isFinite(v)?v as T:fallback;}return raw as T;}catch{return fallback;}});

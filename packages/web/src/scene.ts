@@ -68,16 +68,13 @@ export function buildScene(doc:SchDocument,lib:Library) {
   }
   return {items,box,fitBox};
 }
-export function hitTest(items:Item[],p:Point,tolerance:number) {
+export function hitRecords(items:Item[],p:Point,tolerance:number) {
   const box={left:p.x-tolerance,right:p.x+tolerance,top:p.y-tolerance,bottom:p.y+tolerance};
-  for(let i=items.length-1;i>=0;i--){
-    const it=items[i]!,r=it.record;
-    if(!overlaps(box,it.box))continue;
-    if((r.kind==='wire'||r.kind==='line')&&distance(p,{x:r.x1,y:r.y1},{x:r.x2,y:r.y2})>tolerance)continue;
-    return r;
-  }
+  return items.slice().reverse().filter(({record:r,box:b})=>overlaps(box,b)&&
+    ((r.kind!=='wire'&&r.kind!=='line')||distance(p,{x:r.x1,y:r.y1},{x:r.x2,y:r.y2})<=tolerance)).map(it=>it.record);
 }
-type Ink={ink:string;wire:string;text:string;mark:string};
+export function hitTest(items:Item[],p:Point,tolerance:number) {return hitRecords(items,p,tolerance)[0];}
+type Ink={ink:string;wire:string;text:string;mark:string;pin?:string;label?:string};
 type Ctx=CanvasRenderingContext2D;
 const compiled=new WeakMap<SymbolDef,{drawing:Path2D;pins:Path2D;texts:TextRecord[] }>();
 function primitive(p:Path2D|Ctx,r:SchRecord) {
@@ -104,7 +101,7 @@ function label(ctx:Ctx,r:TextRecord,props:Record<string,string>,color:string,par
   lines.forEach((l,i)=>ctx.fillText(l,mirror!==upsideDown?width-widths[i]!:0,i*size*1.2));ctx.restore();
 }
 export function drawRecord(ctx:Ctx,r:SchRecord,lib:Library,ink:Ink,scale:number) {
-  ctx.lineWidth=1.35/scale;ctx.strokeStyle=r.kind==='wire'?ink.wire:ink.ink;
+  ctx.lineWidth=(r.kind==='wire'&&attrs(r.props).bus==='true'?3:1.35)/scale;ctx.strokeStyle=r.kind==='wire'?ink.wire:ink.ink;
   if(r.kind==='instance'){
     ctx.save();ctx.translate(r.x,r.y);ctx.rotate(r.rot*Math.PI/2);ctx.scale(r.flip?-1:1,1);
     const sym=definition(r,lib);
@@ -114,10 +111,13 @@ export function drawRecord(ctx:Ctx,r:SchRecord,lib:Library,ink:Ink,scale:number)
         if(sub.kind==='text')c.texts.push(sub);
         else primitive(sub.kind==='box'&&sub.layer===5?c.pins:c.drawing,sub);
       }compiled.set(sym,c);}
-      ctx.stroke(c.drawing);ctx.strokeStyle=ink.mark;ctx.stroke(c.pins);
+      const isPin=['ipin','opin','iopin'].includes(sym.type),isLabel=['label','global'].includes(sym.type);
+      if(isPin)ctx.strokeStyle=ink.pin??ink.mark;
+      if(isLabel)ctx.strokeStyle=ink.label??ink.ink;
+      ctx.stroke(c.drawing);ctx.strokeStyle=ink.pin??ink.mark;ctx.stroke(c.pins);
       if(scale>.16&&c.texts.length){
         const props=symbolProps(r,sym);
-        for(const t of c.texts)label(ctx,t,props,ink.text,r);
+        for(const t of c.texts)label(ctx,t,props,isPin?ink.pin??ink.text:isLabel?ink.label??ink.text:ink.text,r);
       }
     } else {
       ctx.setLineDash([3,2]);ctx.strokeRect(-12,-12,24,24);ctx.fillStyle=ink.text;ctx.font='10px monospace';ctx.fillText(r.symbol,16,4);

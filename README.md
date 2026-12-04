@@ -18,16 +18,27 @@ Inside an iic-osic-tools Linux desktop, extract the same release and run the lau
 
 ## Editing shortcuts
 
-| Action | Shortcut |
+Bindkeys are case-sensitive. Press Shift for uppercase letters. Select an object before invoking an edit, or invoke the edit and point at the object. Placement and transfer commands stay armed. Escape backs up the active gesture or point, ends the command, then clears selection.
+
+| Action | Bindkey |
 |---|---|
-| Insert symbol, wire, move | I, W, M |
-| Turn a wire elbow, finish drawing | Tab, Esc |
-| Select at schematic cursor, move cursor | Enter, arrow keys |
-| Fit, pan, zoom | F, Space + drag, Ctrl + wheel |
-| Properties, rotate, flip | Q, R, Shift + R |
-| Undo, redo | U or Ctrl + Z, Ctrl + Shift + Z |
-| Save, open, command palette | Ctrl + S, Ctrl + O, Ctrl + K |
-| Compare assistant changes, show shortcuts | B, ? |
+| Create instance, wire, wide wire | `i`, `w`, `W` |
+| Wire name, pin, note | `l`, `p`, `n` |
+| Copy, stretch with connected wires, move | `c`, `m`, `M` |
+| Rotate, flip sideways, flip upside down | `r`, `R`, Ctrl+`r` |
+| Properties, delete | `q`, Delete or Backspace |
+| Undo, redo | `u`, `U` or ⌘+`z`, ⌘+Shift+`z` |
+| Fit, box zoom, zoom in, zoom out | `f`, `z`, `]` or Ctrl+`z`, `[` or `Z` |
+| Pan, descend, return to parent | Arrow keys, `e`, Ctrl+`e` |
+| Check, check and save, save | `x`, `X`, Ctrl/⌘+`s` |
+| Select all, deselect | Ctrl/⌘+`a`, Ctrl/⌘+`d` |
+| Toggle net highlight under pointer, clear highlights | `9`, `0` |
+| Command options, repeat | F3, Space or Enter |
+| Search commands, list bindkeys, compare proposal | Ctrl/⌘+`k`, `?`, `b` |
+
+Click to select, Shift-click to add, Ctrl/⌘-click to remove, and click again to cycle overlapping objects. Drag on empty space left to right to enclose objects or right to left to include objects the box touches. Drag an object to stretch it. Double-click an instance for properties or Shift-double-click to descend.
+
+While wiring, click vertices and finish at a pin, at a wire, or with a double-click. Right-click changes the elbow in wire mode and rotates a placement preview. Right-click elsewhere for a context menu. Right-drag zooms to a box. Middle-drag or Space-drag pans. By default the wheel zooms at the pointer, trackpad scrolling pans, and a pinch zooms. Set scroll behaviour, grid, snap, gravity and colours under **Options → Editor Options**.
 
 ## ChatGPT through Codex
 

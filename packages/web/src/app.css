@@ -28,3 +28,85 @@ dialog{border:1px solid var(--line);border-radius:var(--r);background:var(--pane
 
 .simerror{padding:5px 10px;background:#7e2525;color:white;font-weight:600}
 .simwarn{background:#6b4a00}
+
+/* CAD workbench */
+.app .wintitle{display:flex;height:22px;align-items:center;flex:none;padding:0 8px;background:#28333b;color:#f0f3f5;font-weight:600}
+.app .menubar{display:flex;height:23px;align-items:center;flex:none;padding:0 4px;background:var(--bg);border-bottom:1px solid var(--line)}
+.menubar .menuitem>button{padding:1px 9px}
+.app .hdr{height:32px;padding:2px 6px;gap:5px}
+.app .hbtn{height:23px;padding:0 6px}
+.cadtools,.toolgroup{display:flex;align-items:center;flex:none}
+.toolgroup{gap:2px;padding:0 5px;border-right:1px solid var(--line)}
+.toolgroup:first-child{padding-left:0}
+.cadtools button{width:25px;height:24px;display:grid;place-items:center;padding:0;border:1px solid transparent;background:none}
+.cadtools button:hover,.cadtools button[aria-pressed=true]{background:var(--panel2);border-color:var(--line)}
+.cadtools button[aria-pressed=true]{box-shadow:inset 0 -2px var(--accent)}
+.left{grid-column:1;padding:0;gap:0;overflow:hidden}
+.center{grid-column:3}
+.right{grid-column:5}
+.pane[hidden]{display:none}
+.navscroll{flex:1;overflow:auto;min-height:40px}
+.app .left section{margin:0;padding:0 0 2px;border:0}
+.app .left h2,.dockheading{margin:0;padding:2px 6px;border-bottom:1px solid var(--line);background:var(--bg);font-size:12px;font-weight:600}
+.app .left .tree button,.app .left .outs button{padding:1px 6px;min-height:19px;line-height:1.35;font-size:11px}
+.propertydock{display:flex;flex-direction:column;flex-shrink:1;min-height:80px}
+.propertydock .inspectbody{padding:4px 6px}
+.propertydock .field{margin:2px 0}
+.propertydock .field textarea{padding:1px 3px}
+.propertydock h4{margin:5px 0 2px}
+.app .center .tabs,.app .rtabs{height:24px;padding:0 4px}
+.app .center .tabs button,.app .rtabs button{height:22px;padding:0 6px}
+.app .center .vhead{height:26px;padding:0 6px;gap:5px}
+.app .btn{height:22px;padding:0 6px}
+.app .canvas{background:#000;background-image:none;--s-dots:#333943;--s-grid:#606a77;--s-new:#fff}
+.app .canvas .surface:focus{outline:none}
+.app .wavearea,.app .readout{--s-canvas:#05090e;--s-ink:#61ea79;--s-new:#fa7ecd;--s-t2:#c4ccd7;--s-t3:#a5b2bf;--s-grid:#273341;--s-mark:#ffbb4d;--s-mark-t:#ffbb4d}
+.app .preview{background:#000;--s-ink:#68e77d;--s-t2:#d8e0de}
+.app .insp{margin:0 3px 3px;padding:2px 5px}
+.app .cset{margin:5px;padding:4px 6px}
+.app .msgs .in,.app .composer{padding:6px;gap:6px}
+.app .tbrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.app .tbcard{padding:4px 6px;border-radius:0;overflow:auto}
+.app .tbcard .tt td,.app .tbcard .tt th{padding:2px 4px}
+.app .cchip{border-radius:0}
+.cadstatus{flex:none;background:var(--bg);border-top:1px solid var(--line)}
+.commandline{display:flex;align-items:center;gap:10px;padding:1px 6px;min-height:22px}
+.commandline strong{flex:1;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.commandline .statusmsg{max-width:32%;white-space:nowrap}
+.app .status{padding:0 5px;gap:4px;height:22px}
+.checklist{position:relative}
+.checklist summary{cursor:pointer}
+.checklist>div{position:absolute;z-index:8;bottom:100%;right:0;width:min(440px,80vw);max-height:50vh;overflow:auto;background:var(--panel2);border:1px solid var(--line)}
+.checklist button,.contextmenu button{display:block;width:100%;text-align:left;background:none;border:0;padding:3px 6px}
+.checklist button:hover,.contextmenu button:hover{background:var(--selbg);color:var(--selfg)}
+.contextmenu{position:fixed;z-index:12;min-width:160px;border:1px solid var(--line);background:var(--panel)}
+.contextmenu button{display:flex;justify-content:space-between;gap:6px}
+.floating{position:fixed;z-index:10;top:83px;right:16px;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 150px);overflow:auto;
+  background:var(--panel);border:1px solid var(--line);box-shadow:2px 3px 9px #0005;padding:5px}
+.floating .dialoghead{margin:-5px -5px 5px;padding:1px 5px;background:#28333b;color:#f0f3f5;cursor:move;touch-action:none}
+.floating .dialoghead button{color:#17181c}
+.floating .field{margin:3px 0}
+.floating .search{margin:3px 0 5px}
+.floating .library .choices{max-height:145px;background:var(--panel2);border:1px solid var(--line)}
+.floating .choices>button{padding:2px 4px;font-family:var(--mono)}
+.floating .actions,.floating .arrayfields{margin:4px 0}
+.floating .arrayfields label{text-transform:capitalize}
+.floating .arrayfields input{width:58px;margin-left:4px}
+.floating .attribute-grid{max-height:160px;overflow:auto}
+.propertygrid{width:100%;table-layout:fixed;text-align:left;border-collapse:collapse;margin:4px 0}
+.propertygrid th{background:var(--bg)}
+.propertygrid th:last-child{width:26px}
+.propertygrid input{width:100%;padding:2px 3px}
+.manager{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.manager>div{min-height:95px;max-height:40vh;overflow:auto;border:1px solid var(--line);background:var(--panel2)}
+.manager b,.manager button{display:block;padding:2px 4px;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.manager b{background:var(--bg)}
+.manager button{width:100%;border:0;background:none}
+.manager button[aria-current=true]{background:var(--selbg);color:var(--selfg)}
+.left-splitter{grid-column:2}
+.right-splitter{grid-column:4}
+.wavepanel{display:flex;flex:1;flex-direction:column;min-height:0}
+.wavepanel[hidden]{display:none}
+.propertygrid textarea{width:100%;padding:2px 3px;resize:vertical}
+.propertydock.collapsed{min-height:22px}
+.dockheading button{padding:0;border:0;background:none;font-weight:inherit}

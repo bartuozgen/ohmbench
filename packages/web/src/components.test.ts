@@ -3,12 +3,19 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {it,expect} from 'vitest';
 import {App} from './App';
 import {opFields} from './components';
+import {OptionsForm} from './EditorForms';
 import {Waveform} from './Waveform';
 it('renders the workspace shell before API results arrive',()=>{
   const html=renderToStaticMarkup(createElement(App));
-  for(const id of ['workbench','schematic-canvas','waveform-canvas','chat-input','simulate','test-environment-tab','skin-a','skin-b'])expect(html).toContain('data-testid="'+id+'"');
+  for(const id of ['workbench','schematic-canvas','waveform-canvas','chat-input','simulate','test-environment-tab'])expect(html).toContain('data-testid="'+id+'"');
+  expect(html).toContain('data-skin="b"');expect(html).not.toContain('data-testid="skin-a"');
   expect(html).toContain('Workspace unavailable');expect(html).toContain('No measures');expect(html).not.toMatch(/https?:\/\//);
   expect(html).toContain('Loading account…');expect(html).not.toContain('Account unavailable');
+});
+it('keeps appearance choices in editor options',()=>{
+  const value={grid:10,snap:10,gravity:8,wheel:'auto',symbol:'#00ff00',wire:'#00aaff',pin:'#ff0000',label:'#ffff00',text:'#fffddd'};
+  const html=renderToStaticMarkup(createElement(OptionsForm,{value,skin:'b',apply:()=>{},setSkin:()=>{}}));
+  expect(html).toContain('data-testid="skin-a"');expect(html).toContain('data-testid="skin-b"');
 });
 it('renders the trace name in a separate legend above the waveform axis',()=>{
   const data={title:'Example',plot:'AC',complex:true,points:1,
