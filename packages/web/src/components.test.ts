@@ -13,3 +13,9 @@ it('derives transistor metrics from measured quantities and represents unavailab
   expect(fields.Vov).toBe('0.3 V');expect(fields['gm/Id']).toBe('10 1/V');expect(fields.ro).toBe('200000 Ω');expect(fields.Vds).toBe('—');
   expect(opFields()).toHaveLength(11);
 });
+it('labels an inferred MOS region separately from a reported model region',()=>{
+  const point={vgs:.9,vth:.6,vds:1,vdsat:.3};
+  expect(opFields(point,'nmos4.sym').at(-1)?.text).toBe('saturation (est.)');
+  expect(opFields({...point,vds:.1},'nmos4.sym').at(-1)?.text).toBe('linear (est.)');
+  expect(opFields(point,'res.sym').at(-1)?.text).toBe('—');
+});

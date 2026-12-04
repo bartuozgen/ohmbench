@@ -28,7 +28,16 @@ export function usePreference<T extends string|number>(key:string,fallback:T) {
   const [value,set]=useState<T>(()=>{try{if(typeof window==='undefined')return fallback;const raw=localStorage.getItem('ohmbench.'+key);if(raw==null)return fallback;if(typeof fallback==='number'){const v=Number(raw);return Number.isFinite(v)?v as T:fallback;}return raw as T;}catch{return fallback;}});
   useEffect(()=>{try{localStorage.setItem('ohmbench.'+key,String(value));}catch{}},[key,value]);return [value,set] as const;
 }
-export function opFields(data:Record<string,number>={}){
+export function opFields(data:Record<string,number>={},symbol=''){
   const v:Record<string,number>={};for(const [key,n] of Object.entries(data))v[key.toLowerCase()]=n;
-  return [['Vov',v.vov??(v.vgs!=null&&(v.vth??v.von)!=null?v.vgs-(v.vth??v.von)!:undefined),'V'],['Vgs',v.vgs,'V'],['Vds',v.vds,'V'],['Vdsat',v.vdsat,'V'],['Vth',v.vth??v.von,'V'],['Id',v.id,'A'],['gm',v.gm,'S'],['gds',v.gds,'S'],['gm/Id',v.id&&v.gm!=null?v.gm/v.id:undefined,'1/V'],['ro',v.gds?1/v.gds:undefined,'Ω'],['region',v.region,'']].map(([key,value,unit])=>({key:String(key),text:typeof value==='number'?fmt(value)+' '+unit:'—'}));
+  const pmos=/p(?:mos|fet)/i.test(symbol),mos=pmos||/n(?:mos|fet)/i.test(symbol);
+  const threshold=v.vth??v.von;
+  let region:string|undefined;
+  if(v.region==null&&mos&&v.vgs!=null&&v.vds!=null&&threshold!=null&&v.vdsat!=null){
+    const polarity=pmos&&(v.vgs<0||v.vds<0)?-1:1;
+    if(polarity*v.vds>=0){
+      region=polarity*(v.vgs-threshold)<=0?'subthreshold':Math.abs(v.vds)>=Math.abs(v.vdsat)?'saturation':'linear';
+    }
+  }
+  return [['Vov',v.vov??(v.vgs!=null&&(v.vth??v.von)!=null?v.vgs-(v.vth??v.von)!:undefined),'V'],['Vgs',v.vgs,'V'],['Vds',v.vds,'V'],['Vdsat',v.vdsat,'V'],['Vth',v.vth??v.von,'V'],['Id',v.id,'A'],['gm',v.gm,'S'],['gds',v.gds,'S'],['gm/Id',v.id&&v.gm!=null?v.gm/v.id:undefined,'1/V'],['ro',v.gds?1/v.gds:undefined,'Ω'],['region',v.region,'']].map(([key,value,unit])=>({key:String(key),text:typeof value==='number'?fmt(value)+' '+unit:key==='region'&&region?region+' (est.)':'—'}));
 }
