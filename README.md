@@ -33,7 +33,9 @@ Inside an iic-osic-tools Linux desktop, extract the same release and run the lau
 
 Install the Codex CLI separately and make `codex` available on PATH. Open **Assistant** and use **Browser sign-in** or **Device code** to sign in with ChatGPT through the CLI. The panel shows the account plan and usage when the CLI supplies them. Sign-in and live chat need access to the account service. Editor and simulator operations work offline.
 
-Sending a message shares the current schematic records, netlist, selection and available run context with Codex. Inspect the proposed changes on the schematic, then accept or discard. Acceptance is one undo step. Save explicitly to write the file.
+Plain requests such as `RD1 10k`, `set RL and CL to 5k`, `M1 w=40u l=2u`, `delete CL` or `simulate` are carried out in the editor without a model. Everything else goes to the model, which answers with short edit commands (`!add capa CC(right,out) value=1p`). The editor finds positions and connections and draws each command as it arrives. An answer's edits are one undo step. **Review edits first** holds them until you accept or discard. **Think longer** trades speed for more careful answers.
+
+Sending a message shares the circuit, selection, operating point, measurements and the log of a failed run with Codex. Save explicitly to write the file. The assistant uses `gpt-6.2-sol` with the priority service tier, which is faster and uses more of the plan's allowance. Set `"model"` in `.ohmbench/config.json` to use another model.
 
 ## Security and limits
 

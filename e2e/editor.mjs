@@ -107,8 +107,15 @@ test('edit, simulate and review a proposal in both skins', {timeout:90000},async
     assert.equal(await page.getByLabel('AC representation').inputValue(),'dB');
   };
   await simulate();
+  // Plain value changes are done in the browser; anything else goes to the assistant.
+  for(const [request,value] of [['R1 15k','15k'],['Please raise R1 a bit','22k'],['R1 10k','10k']]){
+    await page.getByTestId('chat-input').fill(request);
+    await page.getByTestId('chat-input').press('Enter');
+    await page.waitForFunction(value=>window.__ohmbench.getDoc().records.some(r=>r.kind==='instance'&&/name=R1\b/.test(r.props)&&r.props.includes('value='+value)),value);
+  }
+  await page.getByTestId('review-edits').check();
   for(const decision of ['Discard','Accept']){
-    await page.getByTestId('chat-input').fill('Change R1 to 22k');
+    await page.getByTestId('chat-input').fill('Please raise R1 a bit');
     await page.getByTestId('send-message').click();
     await page.getByTestId('proposal').getByText('1 edit · Compare with B',{exact:true}).waitFor();
     await page.getByTestId('proposal').getByRole('button',{name:decision}).click();

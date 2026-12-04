@@ -12,7 +12,7 @@ createInterface({input:process.stdin}).on('line',line=>{
   if(method==='turn/start'){
     const turnId=String(++sequence),threadId='local';
     reply({turn:{id:turnId}});
-    const delta=JSON.stringify({message:'Change R1 to 22k.',ops:[{op:'set_prop',instance:'R1',key:'value',value:'22k'}]});
+    const delta='!set R1 value=22k\nR1 is 22k now.';
     send({method:'item/agentMessage/delta',params:{turnId,threadId,delta}});
     return send({method:'turn/completed',params:{threadId,turnId,turn:{id:turnId,status:'completed'}}});
   }

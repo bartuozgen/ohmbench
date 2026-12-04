@@ -10,7 +10,8 @@ export type Event =
  | {type:'tool.log';jobId:string;line:string}
  | {type:'tool.done';jobId:string;exitCode:number;summary:string}
  | {type:'assistant.delta';turnId:string;text:string}
- | {type:'assistant.done';turnId:string;message:string;ops:EditOp[];error?:string}
+ | {type:'assistant.edit';turnId:string;command:string;error?:string;ops:EditOp[]}
+ | {type:'assistant.done';turnId:string;ops:EditOp[];simulate?:boolean;error?:string}
  | {type:'assistant.account'} | {type:'file.changed';path:string;mtime:number}
  | {type:'remote.command';id:string;command:string[]};
 export class ApiError extends Error { constructor(public status:number,message:string){super(message);} }

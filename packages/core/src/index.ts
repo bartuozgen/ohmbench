@@ -12,3 +12,4 @@ export { parse as parseSch } from './parse.ts';
 export { write as writeSch } from './write.ts';
 export { parseSymbol as loadSymbol } from './symbol.ts';
 export * from './bus.ts';
+export * from './script.ts';

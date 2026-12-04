@@ -53,10 +53,20 @@ export function App(){
       const def=loadSymbol(ref,data.path,data.text);setLibCache(prev=>({...prev,[from]:new Map(prev[from]??[]).set(ref,def)}));
     }).catch(e=>{pending.delete(key);throw e;});cache.current.set(key,promise);return promise;
   },[]);
-  const chat=service.chat(path),proposal=chat.proposal,stale=!!proposal&&proposal.base!==doc;
+  const chat=service.chat(path),proposal=chat.proposal,[careful,setCareful]=usePreference<boolean>('assistant-careful',false),[review,setReview]=usePreference<boolean>('assistant-review',false);
+  // Edits that are applied at once go on top of whatever was drawn while the assistant was answering.
+  const stale=review&&!!proposal&&proposal.base!==doc;
   const ops=proposal?.ops??(accepted?.path===path&&accepted.after===doc?accepted.ops:NO_OPS);
-  const before=proposal?.base??(ops.length?accepted?.before:undefined);
+  const before=proposal?doc:(ops.length?accepted?.before:undefined);
   const projected=useMemo(()=>{if(!proposal||stale)return {doc};try{return {doc:applyOps(doc,proposal.ops,r=>lib.get(r)??null,path)};}catch(e){return {doc,error:String(e)};}},[proposal,doc,lib,path,stale]);
+  function acceptEdits(){if(proposal&&!stale&&!projected.error){file.commit(projected.doc);setAccepted({path,before:doc,after:projected.doc,ops:proposal.ops});chat.clear();setOld(false);
+    const known=new Set(doc.records.map(r=>r.id)),added=instances(projected.doc).filter(r=>!known.has(r.id));
+    requestAnimationFrame(()=>{const view=canvas.current,box=document.querySelector('[data-testid=schematic-canvas]')?.getBoundingClientRect();
+      if(view&&box&&added.some(r=>{const p=view.worldToScreen(r);return p.x<box.left+20||p.x>box.right-20||p.y<box.top+20||p.y>box.bottom-20;}))view.fit();});}}
+  useEffect(()=>{const turn=chat.finished;if(!turn||review&&turn.ops.length)return;
+    if(turn.ops.length){if(stale||projected.error)return;acceptEdits();}else chat.clear();
+    if(turn.simulate)startSimulation(projected.doc);
+  },[chat.finished,review,stale,projected.error]);
   const visible=old&&before&&!stale?before:projected.doc;
   const refsKey=useMemo(()=>JSON.stringify([...new Set(instances(visible).filter(r=>!lib.has('#embedded/'+r.id)).map(symbolReference))]),[visible,lib]);
   useEffect(()=>{let active=true;setLibError('');const list=JSON.parse(refsKey) as string[];
@@ -88,6 +98,9 @@ export function App(){
   async function insert(){if(!path)return;dialog('library');setRefs([]);setPreview('');try{const groups=await api<{library:string;refs:string[]}[]>('symbols');const list=[...new Set(groups.flatMap(g=>g.refs))].sort();setRefs(list);setPreview(list[0]??'');}catch(e){setModalError(String(e));}}
   useEffect(()=>{if(modal==='library'&&preview)safely(()=>load(preview,path));},[modal,preview,path,load]);
   const options=refs.filter(r=>r.toLowerCase().includes(search.toLowerCase())).slice(0,250);
+  function startSimulation(doc:SchDocument){if(!service.connected){report('Connect to the local server to simulate.');return;}if(run&&!run.done)return;setDock('Run log');setStartupLogs(old=>({...old,[path]:''}));
+    safely(async()=>{try{await service.simulate(path,doc);}catch(e){setStartupLogs(old=>({...old,[path]:String(e)}));report(String(e));
+      const result=await api<Netlist>('netlist','POST',{path,text:writeSch(doc),format:'spice'});setNetlists(n=>({...n,[path]:{result,doc}}));}});}
   function runCommand(c:Command){
     setMenu('');setModal('');
     const mode=toolModes[c];if(mode){canvas.current?.choose(mode);return;}
@@ -103,9 +116,7 @@ export function App(){
     if(c==='Fit schematic'){canvas.current?.fit();return;}if(c==='Descend'){descend(device?.symbol);return;}
     if(c==='Return to parent'){const parent=parents.current.pop();if(parent)safely(()=>file.open(parent));return;}
     if(c==='Generate netlist'){safely(generate);return;}
-    if(c==='Simulate'){if(!service.connected){report('Connect to the local server to simulate.');return;}if(!run||run.done){setDock('Run log');setStartupLogs(old=>({...old,[path]:''}));
-      safely(async()=>{try{await service.simulate(path,doc);}catch(e){setStartupLogs(old=>({...old,[path]:String(e)}));report(String(e));
-        const result=await api<Netlist>('netlist','POST',{path,text:writeSch(doc),format:'spice'});setNetlists(n=>({...n,[path]:{result,doc}}));}});}return;}
+    if(c==='Simulate'){startSimulation(doc);return;}
     if(c==='Stop simulation'){if(run&&!run.done)safely(()=>service.stopRun(run.id));return;}
     if(c==='Copy'){clipboard.current=copyRecords(doc,selected);report('Copied '+selection.length+' records');return;}
     if(proposal||old){report('Resolve the schematic comparison before editing.');return;}
@@ -177,7 +188,7 @@ export function App(){
   {dock==='Waveforms'?<Waveform data={dataset} names={signals} setNames={setSignals} skin={skin}/>:dock==='Tool log'?<><select aria-label="Tool job" value={service.jobId} onChange={e=>service.setJobId(e.target.value)}>{Object.keys(service.jobs).map(j=><option key={j}>{j}</option>)}</select><pre className="log">{service.jobs[service.jobId]?.join('\n')||'No tool output'}</pre></>:<div className="log" role="log">{startupLogs[path]&&<p>{startupLogs[path]}</p>}{errors.map((d,i)=><button key={'diagnostic'+i} onClick={()=>{setSelected(d.recordIds);setRight('Properties');}}>{d.message}</button>)}{run?.lines.length?run.lines.map((line,i)=>{const r=named.find(r=>line.toLowerCase().split(/[^\w.]+/).includes(nameOf(r).toLowerCase()));return r?<button key={i} onClick={()=>{setSelected([r.id]);setRight('Properties');}}>{line}</button>:<div key={i}>{line}</div>;}):'No simulation output'}</div>}</section></section>
   <Splitter label="Resize inspector pane" onDelta={d=>setRw(x=>Math.max(250,Math.min(innerWidth*.29,x-d)))}/>
   <aside className="pane right"><div className="rtabs" role="tablist" aria-label="Inspector">{['Assistant','Properties','Netlist'].map(v=>tabButton(v,right===v,()=>setRight(v),v.toLowerCase()+'-tab'))}</div>
-  {right==='Assistant'?<Assistant account={service.account} messages={chat.messages} pending={chat.pending} connected={service.connected} path={path} mentions={[...new Set([...named.map(nameOf),...(connectivity?.nets.map(n=>n.name)??[])])]} selected={selection.map(r=>r.kind==='instance'?nameOf(r):r.id)} marks={marks.length} clearMarks={()=>setMarks([])} auth={service.auth} refresh={()=>safely(service.refreshAccount)} login={method=>safely(()=>service.login(method))} send={text=>safely(()=>service.send(path,doc,text,[...selected,...marks.map(stroke=>'markup:'+JSON.stringify(stroke))],run?.id))} stop={()=>safely(service.stopChat)} changes={proposal?.ops.length??0} stale={stale||!!projected.error} accept={()=>{if(proposal&&!stale&&!projected.error){file.commit(projected.doc);setAccepted({path,before:doc,after:projected.doc,ops:proposal.ops});chat.clear();setOld(false);}}} discard={()=>{chat.clear();setOld(false);}}/>:
+  {right==='Assistant'?<Assistant account={service.account} messages={chat.messages} pending={chat.pending} connected={service.connected} path={path} mentions={[...new Set([...named.map(nameOf),...(connectivity?.nets.map(n=>n.name)??[])])]} selected={selection.map(r=>r.kind==='instance'?nameOf(r):r.id)} marks={marks.length} clearMarks={()=>setMarks([])} auth={service.auth} refresh={()=>safely(service.refreshAccount)} login={method=>safely(()=>service.login(method))} send={text=>safely(()=>service.send(path,doc,text,[...selected,...marks.map(stroke=>'markup:'+JSON.stringify(stroke))],run?.id,careful,r=>lib.get(r)??null))} stop={()=>safely(service.stopChat)} changes={chat.finished&&(review||stale||projected.error)?chat.finished.ops.length:0} stale={stale||!!projected.error} careful={careful} setCareful={setCareful} review={review} setReview={setReview} accept={()=>{const simulate=chat.finished?.simulate;acceptEdits();if(simulate)startSimulation(projected.doc);}} discard={()=>{chat.clear();setOld(false);}}/>:
   right==='Properties'?<div className="inspectbody"><label className="field">Device<select aria-label="Inspect device" value={device?.id??''} onChange={e=>setSelected(e.target.value?[e.target.value]:[])}><option value="">Select a device</option>{named.map(r=><option key={r.id} value={r.id}>{nameOf(r)}</option>)}</select></label>{focus?<><h3>{device?deviceName:focus.kind}</h3><div className="hint mono">{device?.symbol??focus.id}</div><h4>Attributes</h4>{Object.entries(properties).map(([k,v])=><label className="field" key={focus.id+k+v}><span>{k}</span><textarea aria-label={k} rows={v.includes('\n')?4:1} defaultValue={v} readOnly={!device} onBlur={e=>{if(v!==e.target.value)safely(()=>changeProp(k,e.target.value));}}/></label>)}
   {device&&<form className="fieldadd" onSubmit={e=>{e.preventDefault();if(/^[\w:]+$/.test(formKey)){safely(()=>changeProp(formKey,formValue));setFormKey('');setFormValue('');}}}><input aria-label="Attribute name" placeholder="Attribute" required value={formKey} onChange={e=>setFormKey(e.target.value)}/><input aria-label="Attribute value" placeholder="Value" value={formValue} onChange={e=>setFormValue(e.target.value)}/><button className="btn">Add</button></form>}
   {device&&<><h4>Operating point</h4>{opFields(op,device?.symbol).map(f=><div className="kv" key={f.key}><span>{f.key}</span>{f.text}</div>)}</>}</>:<p>Select a device, wire, or drawing on the schematic.</p>}

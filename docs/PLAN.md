@@ -22,6 +22,6 @@ Simulators: ngspice, Xyce. Netlists: SPICE, Spectre, Verilog, VHDL, tEDAx. Digit
 - Byte-identical round trip on every `.sch`/`.sym` in the xschem, SKY130 and IHP SG13G2 libraries.
 - SPICE netlists equal to xschem's after normalising whitespace, comments and line continuations; the pass rate is published, failures listed.
 - Draw, netlist, simulate and plot an RC and a MOS circuit end to end in a real browser on Linux.
-- Assistant: sign in with ChatGPT, ask, see the proposal drawn on the schematic, accept or discard.
+- Assistant: sign in with ChatGPT, ask, see each edit drawn on the schematic as it arrives, undo in one step or review first.
 
 The optional workspace response field `pdks` lists installed kits. The optional `POST /api/workspace/pdk` route selects a listed kit for subsequent server work.

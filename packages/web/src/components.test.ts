@@ -36,7 +36,7 @@ it('masks the account identifier in the rendered assistant',async()=>{
   const {Assistant}=await import('./Assistant');
   const noop=()=>{};
   const email=['sample','example.test'].join('@');
-  const html=renderToStaticMarkup(createElement(Assistant,{account:{available:true,signedIn:true,email,plan:null,usedPercent:null,resetsAt:null,error:null},messages:[],pending:false,connected:true,path:'rc.sch',mentions:[],selected:[],marks:0,clearMarks:noop,send:noop,stop:noop,login:noop,refresh:noop,changes:0,accept:noop,discard:noop,stale:false}));
+  const html=renderToStaticMarkup(createElement(Assistant,{account:{available:true,signedIn:true,email,plan:null,usedPercent:null,resetsAt:null,error:null},messages:[],pending:false,connected:true,path:'rc.sch',mentions:[],selected:[],marks:0,clearMarks:noop,send:noop,stop:noop,login:noop,refresh:noop,changes:0,accept:noop,discard:noop,stale:false,careful:false,setCareful:noop,review:false,setReview:noop}));
   expect(html).toContain('s•••@example.test');
   expect(html).not.toContain(email);
 });

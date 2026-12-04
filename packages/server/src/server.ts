@@ -11,7 +11,9 @@ import {Assistant} from './assistant.ts';
 import {Simulation} from './jobs.ts';
 import {Tcl} from './tcl.ts';
 import {Commands} from './commands.ts';
-import {design} from './design.ts';
+import {design,symbolResolver} from './design.ts';
+import {circuitText} from './circuit.ts';
+import {EditScript,parseSch} from '@ohmbench/core';
 import type {Send} from './jobs.ts';
 import type {WsEvent} from './protocol.ts';
 import type {NetlistFormat} from '@ohmbench/core';
@@ -81,6 +83,7 @@ export async function serve(o:Options) {
       return {runId:r.id};
   }
   let current=o.initialFile;
+  let library:string[]|undefined;
   const commands=new Commands(files,event=>{
     // A mutating command must reach just one editor.
     const client=[...ws.clients].find(c=>c.readyState===WebSocket.OPEN);
@@ -127,7 +130,7 @@ export async function serve(o:Options) {
     if(req.method!=='POST' && req.method!=='PUT') throw new HttpError(404,'Unknown endpoint');
     const b=await body(req);
     if(key==='POST /api/workspace/pdk') {
-      const name=string(b.pdk,'pdk');
+      const name=string(b.pdk,'pdk');library=undefined;
       if(!pdks().includes(name)) throw new HttpError(400,'Unknown PDK');
       const next=new Tcl(o.root,path.join(o.assets,'symbols'),name);
       files.libraries.splice(0,files.libraries.length,...next.paths);
@@ -154,12 +157,13 @@ export async function serve(o:Options) {
     if(key==='POST /api/assistant/message') {
       const schematic=string(b.schematic,'schematic'),file=files.destination(name());
       if(!Array.isArray(b.selection) || !b.selection.every(s=>typeof s==='string')) throw new HttpError(400,'Invalid selection');
-      const net=design(files,tcl,file,schematic,'spice');
-      const records=net.doc.records.filter(r=>r.kind==='instance'||r.kind==='wire'||r.kind==='text').map(({raw,dirty,...r})=>r);
+      const doc=parseSch(schematic),resolve=symbolResolver(files);
       const r=b.runId ? run(b.runId) : latestRun.get(file);
       const config=path.join(files.root,'.ohmbench/config.json');
       const model=fs.existsSync(config)?JSON.parse(files.read(config).text).model:undefined;
-      return assistant.message(file,{request:string(text,'text'),records,netlist:net.text,selection:b.selection,log:r?.log.slice(-40),measures:r?.measures,op:r?.op},model===undefined?undefined:string(model,'model'));
+      library ??= files.libraries.flatMap(dir=>[...walk(dir)].filter(p=>p.endsWith('.sym')));
+      const context=circuitText(file,doc,resolve,b.selection,library,r && {log:r.log,measures:r.measures,op:r.op,failed:!!r.error});
+      return assistant.message({file,text:string(text,'text'),context,script:new EditScript(doc,resolve,file),model:model===undefined?undefined:string(model,'model'),careful:b.careful===true});
     }
     const action=/^\/api\/tools\/([\w-]+)\/([\w-]+)$/.exec(u.pathname);
     if(req.method==='POST' && action) {
