@@ -366,10 +366,19 @@ export class EditScript {
         const current = () => this.connectivity().netOfPin(target.device.id, target.pin.name);
         if (current() === name) return;
         const before = current();
+        const others = this.partition(this.doc);
+        others.delete(target.device.id + '\0' + target.pin.name);
         if (before) this.detach(target.point, target.device.id, true);
         target = this.pin(reference);
         this.label(name, target.point, this.side(target.sym, target.pin, target.device));
         if (current() !== name) throw Error(reference + ' stays on ' + before + '. Move it away from the pin it touches first');
+        // Labels were replaced on the way and new ones may have taken over their ids.
+        const symbols = this.symbols();
+        for (const key of others.keys()) {
+            const symbol = symbols.get(key.split('\0')[0]!);
+            if (!symbol || isLabel(symbol.type)) others.delete(key);
+        }
+        if (!this.joinsOnly(others, this.doc)) throw Error('Taking ' + reference + ' off its net would change other connections');
     }
 
     /**
