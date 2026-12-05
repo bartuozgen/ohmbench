@@ -134,7 +134,7 @@ export function OptionsForm({value,apply,skin,setSkin}:{value:EditorOptions;appl
     {(['grid','snap','gravity'] as const).map(k=><label key={k} className="field">{k==='gravity'?'Gravity (px)':k==='grid'?'Grid spacing':'Snap spacing'}<input type="number" min="0" max="1000" step="any" required value={draft[k]} onChange={e=>setDraft(p=>({...p,[k]:e.target.valueAsNumber}))}/></label>)}
     <label className="field">Scroll behaviour<select value={draft.wheel} onChange={e=>setDraft(p=>({...p,wheel:e.target.value}))}><option value="auto">Detect wheel / trackpad</option><option value="zoom">Zoom</option><option value="pan">Pan</option></select></label>
     {(['symbol','wire','pin','label','text'] as const).map(k=><label key={k} className="field">{k} colour<input type="color" value={draft[k]} onChange={e=>setDraft(p=>({...p,[k]:e.target.value}))}/></label>)}
-    <div className="actions" aria-label="Appearance">{['b','a'].map(s=><button type="button" key={s} data-testid={'skin-'+s} aria-pressed={s===skin} onClick={()=>setSkin(s)}>{s==='b'?'Classic':'Modern'}</button>)}</div>
+    <div className="actions" aria-label="Appearance">{['c','b','a'].map(s=><button type="button" key={s} data-testid={'skin-'+s} aria-pressed={s===skin} onClick={()=>setSkin(s)}>{s==='c'?'Studio':s==='b'?'Classic':'Light canvas'}</button>)}</div>
     <button className="btn primary">Apply</button>
   </form>;
 }

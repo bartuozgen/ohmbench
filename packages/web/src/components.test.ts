@@ -8,7 +8,7 @@ import {Waveform} from './Waveform';
 it('renders the workspace shell before API results arrive',()=>{
   const html=renderToStaticMarkup(createElement(App));
   for(const id of ['workbench','schematic-canvas','waveform-canvas','chat-input','simulate','test-environment-tab'])expect(html).toContain('data-testid="'+id+'"');
-  expect(html).toContain('data-skin="b"');expect(html).not.toContain('data-testid="skin-a"');
+  expect(html).toContain('data-skin="c"');expect(html).not.toContain('data-testid="skin-a"');
   expect(html).toContain('Workspace unavailable');expect(html).toContain('No measures');expect(html).not.toMatch(/https?:\/\//);
   expect(html).toContain('Loading account…');expect(html).not.toContain('Account unavailable');
 });

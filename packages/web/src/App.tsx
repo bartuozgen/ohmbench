@@ -41,7 +41,7 @@ export function App(){
   const service=useSession(report,(p,m)=>{const f=file.get(p);if(f&&f.mtime!==m)report(base(p)+' changed on disk. Save checks the disk version.');},remoteCommand);
   const ws=service.workspace,files=ws?.files.filter(f=>f.kind!=='other')??[],autostart=useRef(false);
   useEffect(()=>{if(ws&&!autostart.current){autostart.current=true;const requested=ws.initialFile??new URLSearchParams(location.search).get('file');const first=files.find(f=>f.path===requested)??files.find(f=>f.kind==='sch')??files[0];if(first)safely(()=>file.open(first.path));}},[ws]);
-  const [skin,setSkin]=usePreference<string>('cad-skin','b'),[lw,setLw]=usePreference('left-width',210 as number),[rw,setRw]=usePreference('right-width',340 as number),[dh,setDh]=usePreference('dock-height',240 as number);
+  const [skin,setSkin]=usePreference<string>('cad-skin','c'),[lw,setLw]=usePreference('left-width',210 as number),[rw,setRw]=usePreference('right-width',340 as number),[dh,setDh]=usePreference('dock-height',240 as number);
   const requestedView=useRef('schematic');
   const [tab,setTab]=useState('schematic'),[right,setRight]=useState('Assistant'),[dock,setDock]=useState('Waveforms'),[menu,setMenu]=useState('');
   const [modal,setModal]=useState<Modal>(''),[search,setSearch]=useState(''),[selected,setSelected]=useState<string[]>([]),[net,setNet]=useState('');
@@ -325,7 +325,7 @@ export function App(){
     <input data-initial-focus required className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder={modal==='symbol'?'cell.sym':'cell.sch'}/>
   </label><button className="btn primary">Create</button></form>;
   const fileRows=(filter:string)=>files.filter(f=>f.path.toLowerCase().includes(filter.toLowerCase())).map(f=><button key={f.path} aria-current={f.path===path} onClick={()=>open(f.path)} title={f.path}>{cell(f.path)} <span className="v">{f.kind}</span>{file.get(f.path)?.doc!==file.get(f.path)?.saved&&<span className="dot"/>}</button>);
-  return <main className="app" data-skin={skin==='b'?'b':'a'} data-testid="workbench">
+  return <main className="app" data-skin={['a','b','c'].includes(skin)?skin:'c'} data-testid="workbench">
   <div className="wintitle">Ω &nbsp; {path?base(path)+' — ':''}ohmbench</div>
   <div className="menubar">{['File','Edit','View','Create','Check','Simulation','Options','Window','Help'].map(m=><div className="menuitem" key={m}><button aria-expanded={menu===m} onClick={()=>setMenu(menu===m?'':m)}>{m}</button>{menu===m&&<div className="menulist">{commands.filter(c=>c[2]===m).map(c=><button key={c[0]} onClick={()=>launch(c[0])}>{c[0]}<kbd>{c[1]}</kbd></button>)}</div>}</div>)}</div>
   <header className="hdr"><Toolbar mode={canvasStatus.mode} launch={launch}/>
