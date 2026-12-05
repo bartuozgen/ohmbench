@@ -92,7 +92,7 @@ export function readable(r:{rot:number;flip:number},parent={rot:0,flip:0}) {
 function label(ctx:Ctx,r:TextRecord,props:Record<string,string>,color:string,parent?:InstanceRecord) {
   ctx.save();ctx.translate(r.x,r.y);ctx.rotate(r.rot*Math.PI/2);ctx.scale(r.flip?-1:1,1);
   const size=textSize(r);
-  ctx.font=size+'px monospace';ctx.fillStyle=color;ctx.textBaseline='top';
+  ctx.font=size+'px '+canvasFont;ctx.fillStyle=color;ctx.textBaseline='top';
   const lines=substitute(r.text,props).split('\n'),{mirror,upsideDown}=readable(r,parent);
   const widths=mirror||upsideDown?lines.map(l=>ctx.measureText(l).width):[],width=Math.max(0,...widths);
   if(mirror){ctx.translate(width,0);ctx.scale(-1,1);}
@@ -100,8 +100,13 @@ function label(ctx:Ctx,r:TextRecord,props:Record<string,string>,color:string,par
   // Lines stay aligned with the edge that touches the text's anchor.
   lines.forEach((l,i)=>ctx.fillText(l,mirror!==upsideDown?width-widths[i]!:0,i*size*1.2));ctx.restore();
 }
+/** Schematic lettering: a plain sans face, as drawing tools print it. */
+export const canvasFont='"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif';
+/** Stroke width in screen pixels: grows as the drawing is enlarged. Devices are drawn heavier than wires. */
+export const strokePixels=(scale:number)=>Math.min(2.8,Math.max(1.4,.8*scale+.6));
+export const symbolPixels=(scale:number)=>Math.min(4,Math.max(2.2,1.2*scale+1));
 export function drawRecord(ctx:Ctx,r:SchRecord,lib:Library,ink:Ink,scale:number) {
-  ctx.lineWidth=(r.kind==='wire'&&attrs(r.props).bus==='true'?3:1.35)/scale;ctx.strokeStyle=r.kind==='wire'?ink.wire:ink.ink;
+  ctx.lineWidth=(r.kind==='wire'?(attrs(r.props).bus==='true'?2.4:1)*strokePixels(scale):symbolPixels(scale))/scale;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=r.kind==='wire'?ink.wire:ink.ink;
   if(r.kind==='instance'){
     ctx.save();ctx.translate(r.x,r.y);ctx.rotate(r.rot*Math.PI/2);ctx.scale(r.flip?-1:1,1);
     const sym=definition(r,lib);
@@ -114,13 +119,15 @@ export function drawRecord(ctx:Ctx,r:SchRecord,lib:Library,ink:Ink,scale:number)
       const isPin=['ipin','opin','iopin'].includes(sym.type),isLabel=['label','global'].includes(sym.type);
       if(isPin)ctx.strokeStyle=ink.pin??ink.mark;
       if(isLabel)ctx.strokeStyle=ink.label??ink.ink;
-      ctx.stroke(c.drawing);ctx.strokeStyle=ink.pin??ink.mark;ctx.stroke(c.pins);
+      ctx.stroke(c.drawing);
+      // Pin squares belong to the symbol editor; on a placed device they are only clutter.
+      if(isPin){ctx.strokeStyle=ink.pin??ink.mark;ctx.stroke(c.pins);}
       if(scale>.16&&c.texts.length){
         const props=symbolProps(r,sym);
         for(const t of c.texts)label(ctx,t,props,isPin?ink.pin??ink.text:isLabel?ink.label??ink.text:ink.text,r);
       }
     } else {
-      ctx.setLineDash([3,2]);ctx.strokeRect(-12,-12,24,24);ctx.fillStyle=ink.text;ctx.font='10px monospace';ctx.fillText(r.symbol,16,4);
+      ctx.setLineDash([3,2]);ctx.strokeRect(-12,-12,24,24);ctx.fillStyle=ink.text;ctx.font='10px '+canvasFont;ctx.fillText(r.symbol,16,4);
     }
     ctx.restore();
   }else if(r.kind==='text')label(ctx,r,{},ink.text);

@@ -4,7 +4,7 @@ import { engineering } from './waves';
 import { attrs, property } from './attrs';
 import { annotationFont, bounds, fit, overlaps, placeLabel, screen, world, zoom, orient, type Bounds, type Point, type View } from './geometry';
 import { RenderCache } from './renderCache';
-import { buildScene, drawRecord, hitRecords, union } from './scene';
+import { buildScene, canvasFont, drawRecord, hitRecords, strokePixels, union } from './scene';
 import { copyRecords, edit, instances, nameOf, paste, shift, uid, type Library } from './model';
 import { initialTool, modify, prompt, transition, wirePreview, type Action, type Effect, type Mode, type Modifier, type Placement, type Target } from './tools';
 import { addPath, ends, onWire, relocate, snapTarget, occupiedPins, type SnapSite } from './wiring';
@@ -65,14 +65,6 @@ export function Schematic(p:Props) {
     ...allPins.map(pin=>({...pin,kind:'pin' as const,instance:pin.id,net:p.connectivity?.netOfPin(pin.id,pin.name)})),
     ...segments.flatMap(w=>ends(w).map(pt=>({...pt,kind:'end' as const,wire:w.id,net:p.connectivity?.netOfWire(w.id)})))
   ],[allPins,segments,p.connectivity]);
-  const contacts=useMemo(()=>{
-    const counts=new Map<string,{point:Point;count:number}>();
-    for(const pin of allPins){
-      const key=pin.x+','+pin.y,prior=counts.get(key);
-      counts.set(key,{point:pin,count:(prior?.count??0)+1});
-    }
-    return [...counts.values()].filter(({point,count})=>count>1||segments.some(w=>onWire(point,w))).map(({point})=>point);
-  },[allPins,segments]);
   const previousScene=useMemo(()=>p.before?buildScene(p.before,p.lib):undefined,[p.before,p.lib]);
   const before=useMemo(()=>p.before?new Map(instances(p.before).map(r=>[nameOf(r),attrs(r.props)])):new Map(),[p.before]);
   function frame(box=scene.fitBox,limit=4) {
@@ -208,8 +200,9 @@ export function Schematic(p:Props) {
       }
     }
     ctx.fillStyle=ink.wire;
-    for(const [x,y] of p.connectivity?.junctions??[]){ctx.beginPath();ctx.arc(x,y,3/view.scale,0,Math.PI*2);ctx.fill();}
-    for(const contact of contacts){ctx.beginPath();ctx.arc(contact.x,contact.y,2.5/view.scale,0,Math.PI*2);ctx.fill();}
+    // Dots only where three or more conductors meet, as on a printed schematic.
+    const dot=Math.max(2.2,2*strokePixels(view.scale)/view.scale);
+    for(const [x,y] of p.connectivity?.junctions??[]){ctx.beginPath();ctx.arc(x,y,dot,0,Math.PI*2);ctx.fill();}
     if(p.nodes&&p.connectivity){
       const wires=new Map(p.doc.records.filter(r=>r.kind==='wire').map(r=>[r.id,r]));
       for(const n of p.connectivity.nets){
@@ -223,7 +216,7 @@ export function Schematic(p:Props) {
     }
     const font=annotationFont(view.scale),gap=Math.max(6/view.scale,6);
     const overlay=(anchor:Bounds,text:string,fontSize:number,inkColor:string,value?:string)=>{
-      ctx.font=fontSize+'px monospace';ctx.textAlign='left';ctx.textBaseline='middle';
+      ctx.font=fontSize+'px '+canvasFont;ctx.textAlign='left';ctx.textBaseline='middle';
       const oldWidth=ctx.measureText(text).width,space=fontSize*.6,pad=fontSize*.24;
       const width=oldWidth+(value===undefined?0:space+ctx.measureText(value).width);
       const box=placeLabel(anchor,width+pad*2,fontSize*1.4,extent,occupied,gap);
@@ -279,7 +272,7 @@ export function Schematic(p:Props) {
       const marker=tool.cursor?.contact??b;
       ctx.strokeRect(marker.x-r,marker.y-r,r*2,r*2);
     }
-  },[drawn,size,view,p.skin,p.options,p.selection,p.lib,p.connectivity,p.net,p.highlights,p.changes,p.op,p.nodes,p.marks,p.proposed,before,previousScene,tool,p.clipboard,contacts]);
+  },[drawn,size,view,p.skin,p.options,p.selection,p.lib,p.connectivity,p.net,p.highlights,p.changes,p.op,p.nodes,p.marks,p.proposed,before,previousScene,tool,p.clipboard]);
 
   function target(e:{clientX:number;clientY:number}):Target {
     const rect=canvas.current!.getBoundingClientRect(),at={x:e.clientX-rect.left,y:e.clientY-rect.top},raw=world(view,at);
